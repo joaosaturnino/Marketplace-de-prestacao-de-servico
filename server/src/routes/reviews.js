@@ -50,7 +50,7 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
   const parsedRating = Number(rating);
 
   if (!requestId || !Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
-    return res.status(400).json({ message: 'Informe a solicitacao e uma nota de 1 a 5.' });
+    return res.status(400).json({ message: 'Informe a solicitação e uma nota de 1 a 5.' });
   }
 
   const connection = await pool.getConnection();
@@ -75,12 +75,12 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
 
     if (!request) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Solicitacao nao encontrada.' });
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
     }
 
     if (request.status !== 'CONCLUIDO' || request.payment_status !== 'PAGO') {
       await connection.rollback();
-      return res.status(409).json({ message: 'Avaliacao disponivel apenas apos servico concluido e pago.' });
+      return res.status(409).json({ message: 'Avaliação disponível apenas após serviço concluído e pago.' });
     }
 
     await connection.execute(
@@ -101,11 +101,11 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
     );
 
     await connection.commit();
-    return res.status(201).json({ message: 'Avaliacao registrada com sucesso.' });
+    return res.status(201).json({ message: 'Avaliação registrada com sucesso.' });
   } catch (error) {
     await connection.rollback();
     if (error.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Esta solicitacao ja foi avaliada.' });
+      return res.status(409).json({ message: 'Esta solicitação já foi avaliada.' });
     }
     return next(error);
   } finally {

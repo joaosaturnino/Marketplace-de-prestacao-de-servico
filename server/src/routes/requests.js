@@ -64,7 +64,7 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
   const { serviceId, scheduledAt, address, notes, paymentMethod = 'PIX', card = {} } = req.body;
 
   if (!serviceId) {
-    return res.status(400).json({ message: 'Informe o servico desejado.' });
+    return res.status(400).json({ message: 'Informe o serviço desejádo.' });
   }
 
   if (!['PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'DINHEIRO', 'BOLETO'].includes(paymentMethod)) {
@@ -74,7 +74,7 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
   if (paymentMethod.startsWith('CARTAO')) {
     const digits = String(card.number || '').replace(/\D/g, '');
     if (!card.holderName || digits.length < 13 || !card.expiry || !card.cvv) {
-      return res.status(400).json({ message: 'Informe os dados do cartao para concluir o pagamento.' });
+      return res.status(400).json({ message: 'Informe os dados do cartão para concluir o pagamento.' });
     }
   }
 
@@ -139,7 +139,7 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       if (Number(usageRows[0]?.requests_count || 0) >= Number(clientPlan.max_requests_per_month)) {
         await connection.rollback();
         return res.status(403).json({
-          message: 'Voce atingiu o limite mensal do seu plano de cliente. Altere o plano para solicitar mais servicos.'
+          message: 'Você atingiu o limite mensal do seu plano de cliente. Altere o plano para solicitar mais serviços.'
         });
       }
     }
@@ -164,7 +164,7 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
 
     if (!service) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Servico nao encontrado ou indisponivel.' });
+      return res.status(404).json({ message: 'Serviço não encontrado ou indisponível.' });
     }
 
     const totalAmount = Number(service.price);
@@ -250,12 +250,12 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       id: request.id,
       message:
         paymentMethod === 'PIX'
-          ? 'Solicitacao criada. Use o QR Code PIX para concluir o pagamento.'
+          ? 'Solicitação criada. Use o QR Code PIX para concluir o pagamento.'
           : paymentMethod === 'BOLETO'
-            ? 'Solicitacao criada. Use o boleto para concluir o pagamento.'
+            ? 'Solicitação criada. Use o boleto para concluir o pagamento.'
             : paymentMethod === 'DINHEIRO'
-              ? 'Solicitacao criada com pagamento em dinheiro ao prestador. A taxa da plataforma foi registrada.'
-              : 'Solicitacao criada e pagamento aprovado pelo sistema.',
+              ? 'Solicitação criada com pagamento em dinheiro ao prestador. A taxa da plataforma foi registrada.'
+              : 'Solicitação criada e pagamento aprovado pelo sistema.',
       payment: {
         method: paymentMethod,
         status: paymentStatus,
@@ -322,12 +322,12 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
 
     if (!request) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Solicitacao nao encontrada.' });
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
     }
 
     if (request.status === status) {
       await connection.rollback();
-      return res.json({ message: 'A solicitacao ja esta neste status.' });
+      return res.json({ message: 'A solicitação já está neste status.' });
     }
 
     if (!allowedStatusTransitions[request.status]?.includes(status)) {
@@ -340,12 +340,12 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
     if (req.user.role === 'CLIENTE') {
       if (status !== 'CANCELADO') {
         await connection.rollback();
-        return res.status(403).json({ message: 'Clientes podem apenas cancelar a propria solicitacao.' });
+        return res.status(403).json({ message: 'Clientes podem apenas cancelar a própria solicitação.' });
       }
 
       if (request.status === 'CONCLUIDO') {
         await connection.rollback();
-        return res.status(409).json({ message: 'Solicitacao concluida nao pode ser cancelada automaticamente.' });
+        return res.status(409).json({ message: 'Solicitação concluída não pode ser cancelada automaticamente.' });
       }
     }
 
@@ -358,7 +358,7 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
       if (existingPayouts[0]) {
         await connection.rollback();
         return res.status(409).json({
-          message: 'Esta solicitacao ja teve repasse liberado. O cancelamento precisa ser tratado pelo administrador.'
+          message: 'Esta solicitação já teve repasse liberado. O cancelamento precisa ser tratado pelo administrador.'
         });
       }
 
@@ -370,7 +370,7 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
 
         await connection.execute(
           `INSERT INTO financial_transactions (request_id, provider_id, type, amount, description)
-          SELECT ?, ?, 'ESTORNO', ?, 'Pagamento estornado por cancelamento da solicitacao'
+          SELECT ?, ?, 'ESTORNO', ?, 'Pagamento estornado por cancelamento da solicitação'
           WHERE NOT EXISTS (
             SELECT 1 FROM financial_transactions
             WHERE request_id = ? AND type = 'ESTORNO'
@@ -421,7 +421,7 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
     if (['ACEITO', 'EM_ANDAMENTO', 'CONCLUIDO'].includes(status) && request.payment_status !== 'PAGO') {
       await connection.rollback();
       return res.status(403).json({
-        message: 'A solicitacao ainda aguarda confirmacao de pagamento. O prestador so pode aceitar ou concluir apos o pagamento.'
+        message: 'A solicitação ainda aguarda confirmação de pagamento. O prestador só pode aceitar ou concluir após o pagamento.'
       });
     }
 
@@ -437,8 +437,8 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
     await connection.commit();
     return res.json({
       message: payoutReleased
-        ? 'Servico finalizado e valor liberado para saque.'
-        : 'Solicitacao atualizada.'
+        ? 'Serviço finalizado e valor liberado para saque.'
+        : 'Solicitação atualizada.'
     });
   } catch (error) {
     await connection.rollback();
@@ -467,13 +467,13 @@ router.delete('/:id', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (re
 
     if (!request) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Solicitacao nao encontrada.' });
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
     }
 
     if (request.status !== 'CANCELADO') {
       await connection.rollback();
       return res.status(409).json({
-        message: 'Por integridade do historico, somente solicitacoes canceladas podem ser excluidas.'
+        message: 'Por integridade do histórico, somente solicitações canceladas podem ser excluidas.'
       });
     }
 
@@ -487,7 +487,7 @@ router.delete('/:id', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (re
     if (Number(financialRows[0]?.transactions_count || 0) > 0 || Number(financialRows[0]?.settled_payments_count || 0) > 0) {
       await connection.rollback();
       return res.status(409).json({
-        message: 'Esta solicitacao possui historico financeiro consolidado e nao pode ser excluida fisicamente.'
+        message: 'Esta solicitação possui histórico financeiro consolidado e não pode ser excluida fisicamente.'
       });
     }
 
@@ -497,7 +497,7 @@ router.delete('/:id', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (re
     await connection.execute('DELETE FROM service_requests WHERE id = ?', [request.id]);
 
     await connection.commit();
-    return res.json({ message: 'Solicitacao excluida do historico.' });
+    return res.json({ message: 'Solicitação excluida do histórico.' });
   } catch (error) {
     await connection.rollback();
     return next(error);
@@ -531,22 +531,22 @@ router.patch('/:id/pay', authenticate, authorize('ADMIN'), async (req, res, next
 
     if (!request) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Solicitacao nao encontrada.' });
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
     }
 
     if (!request.payment_status) {
       await connection.rollback();
-      return res.status(409).json({ message: 'A solicitacao nao possui registro de pagamento.' });
+      return res.status(409).json({ message: 'A solicitação não possui registro de pagamento.' });
     }
 
     if (request.payment_status === 'PAGO') {
       await connection.rollback();
-      return res.json({ message: 'Pagamento ja estava confirmado.' });
+      return res.json({ message: 'Pagamento já estáva confirmado.' });
     }
 
     if (request.payment_status === 'ESTORNADO') {
       await connection.rollback();
-      return res.status(409).json({ message: 'Pagamento estornado nao pode ser confirmado novamente automaticamente.' });
+      return res.status(409).json({ message: 'Pagamento estornado não pode ser confirmado novamente automaticamente.' });
     }
 
     await connection.execute(
@@ -568,7 +568,7 @@ router.patch('/:id/pay', authenticate, authorize('ADMIN'), async (req, res, next
 router.patch('/:id/confirm-payment', authenticate, authorize('CLIENTE'), async (req, res, next) => {
   if (process.env.NODE_ENV === 'production') {
     return res.status(403).json({
-      message: 'Confirmacao manual de pagamento esta desativada em producao. Use a confirmacao do provedor de pagamento.'
+      message: 'Confirmação manual de pagamento está desativada em produção. Use a confirmação do provedor de pagamento.'
     });
   }
 
@@ -596,17 +596,17 @@ router.patch('/:id/confirm-payment', authenticate, authorize('CLIENTE'), async (
 
     if (!request) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Pagamento nao encontrado.' });
+      return res.status(404).json({ message: 'Pagamento não encontrado.' });
     }
 
     if (request.payment_status === 'PAGO') {
       await connection.rollback();
-      return res.json({ message: 'Pagamento ja estava confirmado.' });
+      return res.json({ message: 'Pagamento já estáva confirmado.' });
     }
 
     if (!['PIX', 'BOLETO'].includes(request.payment_method)) {
       await connection.rollback();
-      return res.status(400).json({ message: 'A confirmacao manual esta disponivel apenas para PIX ou boleto pendente.' });
+      return res.status(400).json({ message: 'A confirmação manual está disponível apenas para PIX ou boleto pendente.' });
     }
 
     await connection.execute(

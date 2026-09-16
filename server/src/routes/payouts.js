@@ -150,7 +150,7 @@ router.post('/withdraw', async (req, res, next) => {
 
     if (withdrawalAmount > available) {
       await connection.rollback();
-      return res.status(409).json({ message: 'Saldo disponivel insuficiente para este saque.' });
+      return res.status(409).json({ message: 'Saldo disponível insuficiente para este saque.' });
     }
 
     const [result] = await connection.execute(

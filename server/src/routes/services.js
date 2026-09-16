@@ -14,15 +14,15 @@ function validateServiceInput({ categoryId, title, description, price, durationM
   }
 
   if (!String(title || '').trim() || !String(description || '').trim()) {
-    return 'Informe titulo e descricao do servico.';
+    return 'Informe titulo e descrição do serviço.';
   }
 
   if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-    return 'Informe um preco maior que zero.';
+    return 'Informe um preço maior que zero.';
   }
 
   if (!Number.isInteger(parsedDuration) || parsedDuration < 15) {
-    return 'Informe uma duracao de pelo menos 15 minutos.';
+    return 'Informe uma duração de pelo menos 15 minutos.';
   }
 
   return null;
@@ -125,7 +125,7 @@ router.post('/', authenticate, authorize('PRESTADOR'), async (req, res, next) =>
     );
 
     if (!subscription) {
-      return res.status(403).json({ message: 'Escolha um plano antes de cadastrar novos servicos.' });
+      return res.status(403).json({ message: 'Escolha um plano antes de cadastrar novos serviços.' });
     }
 
     if (subscription.max_services !== null) {
@@ -136,7 +136,7 @@ router.post('/', authenticate, authorize('PRESTADOR'), async (req, res, next) =>
 
       if (Number(usage.services_count || 0) >= Number(subscription.max_services)) {
         return res.status(403).json({
-          message: 'Voce atingiu o limite de servicos do seu plano. Altere o plano para publicar mais.'
+          message: 'Você atingiu o limite de serviços do seu plano. Altere o plano para publicar mais.'
         });
       }
     }
@@ -147,7 +147,7 @@ router.post('/', authenticate, authorize('PRESTADOR'), async (req, res, next) =>
       [req.user.id, Number(categoryId), title.trim(), description.trim(), Number(price), Number(durationMinutes || 60)]
     );
 
-    return res.status(201).json({ id: result.insertId, message: 'Servico cadastrado com sucesso.' });
+    return res.status(201).json({ id: result.insertId, message: 'Serviço cadastrado com sucesso.' });
   } catch (error) {
     return next(error);
   }
@@ -178,10 +178,10 @@ router.patch('/:id', authenticate, authorize('PRESTADOR'), async (req, res, next
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Servico nao encontrado.' });
+      return res.status(404).json({ message: 'Serviço não encontrado.' });
     }
 
-    return res.json({ message: 'Servico atualizado com sucesso.' });
+    return res.json({ message: 'Serviço atualizado com sucesso.' });
   } catch (error) {
     return next(error);
   }
@@ -201,7 +201,7 @@ router.patch('/:id/status', authenticate, authorize('PRESTADOR'), async (req, re
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Servico nao encontrado.' });
+      return res.status(404).json({ message: 'Serviço não encontrado.' });
     }
 
     return res.json({ message: 'Status atualizado.' });

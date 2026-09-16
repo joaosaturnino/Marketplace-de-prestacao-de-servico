@@ -8,8 +8,9 @@ if (!jwtSecret) {
 }
 
 export const config = {
+  isProduction,
   port: Number(process.env.PORT || 3333),
-  clientUrls: (process.env.CLIENT_URLS || process.env.CLIENT_URL || 'http://localhost:4173,http://localhost:5173,http://127.0.0.1:4173,http://127.0.0.1:5173')
+  clientUrls: (process.env.CLIENT_URLS || process.env.CLIENT_URL || 'http://localhost:4173,http://localhost:4174,http://localhost:5173,http://127.0.0.1:4173,http://127.0.0.1:4174,http://127.0.0.1:5173')
     .split(',')
     .map((url) => url.trim())
     .filter(Boolean),

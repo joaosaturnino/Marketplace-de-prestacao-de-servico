@@ -1,32 +1,62 @@
-# Sistema corrigido
+# Pra Já
 
-Principais alteracoes aplicadas:
+Marketplace de contratação e gestão de serviços com versão web, app mobile e API própria. O sistema atende três perfis: cliente, prestador e administrador.
 
-- Persistencia da tela ativa por perfil usando localStorage (`activeView:CLIENTE`, `activeView:PRESTADOR`, `activeView:ADMIN`).
-- Separacao visual e logica entre plano ativo, plano apenas selecionado e plano com boleto pendente.
-- Assinaturas vencidas (`ends_at <= NOW()`) deixam de ser tratadas como ativas.
-- Consultas de limite de plano para cliente/prestador passam a considerar a validade da assinatura.
-- Sessao expirada (HTTP 401) encerra a sessao no frontend imediatamente.
-- Leitura da API mais robusta para JSON, texto e respostas 204.
-- Remocao de credenciais reais/default sensiveis do codigo de configuracao.
-- `JWT_SECRET` passa a ser obrigatorio em producao.
-- Pool MySQL com keep-alive, configuracao de tamanho por ambiente e decimalNumbers.
-- Health check valida tambem a conexao com o banco.
-- Limite de payload JSON e headers basicos de seguranca.
-- Normalizacao de email/nome e validacao minima de senha no cadastro.
-- Limite de tamanho para mensagens.
-- `index.html` ajustado para apontar para `/src/main.jsx` em projeto Vite, em vez de assets de build com hash.
+## Documentação
+
+- [Visão geral](docs/01-visao-geral.md)
+- [Instalação e configuração](docs/02-instalacao.md)
+- [Perfis e funcionalidades](docs/03-perfis-e-funcionalidades.md)
+- [API](docs/04-api.md)
+- [Banco de dados](docs/05-banco-de-dados.md)
+- [Versão web](docs/06-web.md)
+- [Versão mobile](docs/07-mobile.md)
+- [Deploy e publicação](docs/08-deploy.md)
+
+## Começo rápido
+
+```bash
+npm install
+npm run db:init
+npm run dev
+```
+
+A web roda em:
+
+```txt
+http://localhost:4173
+```
+
+A API roda em:
+
+```txt
+http://localhost:3333/api
+```
+
+O app mobile pode ser iniciado com:
+
+```bash
+npm run mobile
+```
+
+## Contas de teste
+
+```txt
+admin@servicos.local / admin123
+cliente@servicos.local / cliente123
+prestador@servicos.local / prestador123
+```
 
 ## Estrutura
 
-- `frontend/src`: App.jsx, api.js, main.jsx, styles.css
-- `backend/src/routes`: rotas da API
-- `backend/src/middleware`: autenticacao/autorizacao
-- `backend/src/services`: financeiro
-- `backend/.env.example`: exemplo de configuracao sem segredos
+```txt
+client/      versão web em React + Vite
+server/      API Express + MySQL
+mobile/      app mobile Expo/React Native
+database/    schema, seed e migrações
+docs/        documentação do projeto
+```
 
-Antes de iniciar o backend, copie `.env.example` para `.env` e preencha as credenciais corretas.
+## Observações
 
-
-## Correcao adicional: plano Premium indevido
-O backend agora cancela automaticamente plano pago ativo sem cobranca PAGA, cancela boletos vencidos e elimina duplicidade de assinaturas ativas. Para sanear dados antigos de uma vez, execute `backend/corrigir_planos_clientes.sql`.
+Antes de rodar em outro computador ou rede, revise os arquivos `.env` e configure os endereços corretos da API, web e mobile. Veja o guia de [instalação](docs/02-instalacao.md).

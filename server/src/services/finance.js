@@ -1,7 +1,7 @@
 function normalizePositiveAmount(amount) {
   const value = Number(amount);
   if (!Number.isFinite(value) || value <= 0) {
-    throw new TypeError('O valor financeiro deve ser um numero positivo.');
+    throw new TypeError('O valor financeiro deve ser um número positivo.');
   }
   return Number(value.toFixed(2));
 }
@@ -22,12 +22,13 @@ export function generatePixPayload({ requestId, amount, payerName }) {
 
   return { code, payload };
 }
-export function generateBoletoPayload({ referenceId, amount, payerName, type = 'SERVICO' }) {
+export function generateBoletoPayload({ referenceId, amount, payerName, type = 'SERVICO', dueDays = 3, dueDate }) {
   const normalizedAmount = normalizePositiveAmount(amount);
   const cents = Math.round(normalizedAmount * 100);
   const seed = `${Date.now()}${String(referenceId || '').replace(/\D/g, '')}${cents}`;
   const code = seed.padEnd(47, '0').slice(0, 47);
-  const dueDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const normalizedDueDays = Number.isInteger(Number(dueDays)) && Number(dueDays) > 0 ? Number(dueDays) : 3;
+  const boletoDueDate = dueDate || new Date(Date.now() + normalizedDueDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const digitableLine = [
     `${code.slice(0, 5)}.${code.slice(5, 10)}`,
     `${code.slice(10, 15)}.${code.slice(15, 21)}`,
@@ -39,7 +40,7 @@ export function generateBoletoPayload({ referenceId, amount, payerName, type = '
   return {
     code,
     digitableLine,
-    dueDate,
+    dueDate: boletoDueDate,
     description: `${type}-${String(referenceId || '000000')}-${String(payerName || 'CLIENTE').slice(0, 20).toUpperCase()}`
   };
 }
@@ -55,7 +56,7 @@ export function getCardSummary(card = {}) {
   };
 
   return {
-    brand: brands[firstDigit] || 'Cartao',
+    brand: brands[firstDigit] || 'Cartão',
     last4: digits.slice(-4)
   };
 }
@@ -120,7 +121,7 @@ export async function releaseProviderPayout(connection, request) {
 
   await connection.execute(
     `INSERT INTO financial_transactions (request_id, provider_id, type, amount, description)
-    VALUES (?, ?, 'REPASSE_PRESTADOR', ?, 'Servico finalizado. Valor liquido liberado para saque')`,
+    VALUES (?, ?, 'REPASSE_PRESTADOR', ?, 'Serviço finalizado. Valor líquido liberado para saque')`,
     [request.id, request.provider_id, request.provider_amount]
   );
 
@@ -151,7 +152,7 @@ export async function applyCashPaymentFee(connection, request) {
   if (deducted > 0) {
     await connection.execute(
       `INSERT INTO financial_transactions (request_id, provider_id, type, amount, description)
-      VALUES (?, ?, 'TAXA_DINHEIRO_COBRADA', ?, 'Taxa de pagamento em dinheiro descontada do saldo disponivel')`,
+      VALUES (?, ?, 'TAXA_DINHEIRO_COBRADA', ?, 'Taxa de pagamento em dinheiro descontada do saldo disponível')`,
       [request.id, request.provider_id, deducted]
     );
   }
@@ -159,7 +160,7 @@ export async function applyCashPaymentFee(connection, request) {
   if (pending > 0) {
     await connection.execute(
       `INSERT INTO financial_transactions (request_id, provider_id, type, amount, description)
-      VALUES (?, ?, 'TAXA_DINHEIRO_PENDENTE', ?, 'Taxa de pagamento em dinheiro pendente para proximo repasse')`,
+      VALUES (?, ?, 'TAXA_DINHEIRO_PENDENTE', ?, 'Taxa de pagamento em dinheiro pendente para próximo repasse')`,
       [request.id, request.provider_id, pending]
     );
   }

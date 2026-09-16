@@ -18,7 +18,7 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
     const { name, description } = req.body;
 
     if (!String(name || '').trim()) {
-      return res.status(400).json({ message: 'Nome da categoria e obrigatorio.' });
+      return res.status(400).json({ message: 'Nome da categoria e obrigatório.' });
     }
 
     const result = await query(
@@ -29,7 +29,7 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
     return res.status(201).json({ id: result.insertId, message: 'Categoria criada com sucesso.' });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Ja existe uma categoria com este nome.' });
+      return res.status(409).json({ message: 'Já existe uma categoria com este nome.' });
     }
     return next(error);
   }
@@ -63,13 +63,13 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Categoria nao encontrada.' });
+      return res.status(404).json({ message: 'Categoria não encontrada.' });
     }
 
     return res.json({ message: 'Categoria atualizada com sucesso.' });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Ja existe uma categoria com este nome.' });
+      return res.status(409).json({ message: 'Já existe uma categoria com este nome.' });
     }
     return next(error);
   }

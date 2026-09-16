@@ -14,6 +14,8 @@ function normalizePlan(plan) {
     ...plan,
     monthly_price: toNumber(plan.monthly_price),
     commission_rate: toNumber(plan.commission_rate),
+    late_fee_rate: toNumber(plan.late_fee_rate || 0),
+    billing_due_days: Number(plan.billing_due_days || 3),
     max_services: plan.max_services === null ? null : Number(plan.max_services),
     max_requests_per_month: plan.max_requests_per_month === null ? null : Number(plan.max_requests_per_month),
     provider_subscriptions: Number(plan.provider_subscriptions || 0),
@@ -42,7 +44,7 @@ router.get('/', async (req, res, next) => {
     }
 
     const plans = await query(
-      `SELECT id, name, description, target_role, monthly_price, commission_rate, max_services, max_requests_per_month, support_level, is_active
+      `SELECT id, name, description, target_role, monthly_price, commission_rate, late_fee_rate, billing_due_days, max_services, max_requests_per_month, support_level, is_active
       FROM plans
       WHERE ${filters.join(' AND ')}
       ORDER BY target_role ASC, monthly_price ASC`,
@@ -60,7 +62,7 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
     const targetRole = req.user.role;
     const config = subscriptionTableFor(targetRole);
 
-    // Mantem o estado comercial consistente antes de devolver o plano atual.
+    // Mantem o estádo comercial consistente antes de devolver o plano atual.
     // 1) Assinaturas vencidas deixam de ser ativas.
     await query(
       `UPDATE ${config.table}
@@ -72,7 +74,7 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
       [req.user.id]
     );
 
-    // 2) Boleto vencido nao pode continuar bloqueando a selecao de outro plano.
+    // 2) Boleto vencido não pode continuar bloqueando a selecao de outro plano.
     await query(
       `UPDATE plan_billing
        SET status = 'CANCELADO', canceled_at = COALESCE(canceled_at, NOW())
@@ -84,8 +86,8 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
     );
 
     // 3) Plano pago so e uma assinatura valida se existir pagamento confirmado
-    //    para o mesmo usuario, perfil e plano. Isso corrige registros antigos
-    //    que tenham sido gravados como ATIVA sem a cobranca ter sido paga.
+    //    para o mesmo usuário, perfil e plano. Isso corrige registros antigos
+    //    que tenham sido gravados como ATIVA sem a cobrança ter sido paga.
     await query(
       `UPDATE ${config.table} sub
        JOIN plans p ON p.id = sub.plan_id
@@ -106,7 +108,7 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
       [req.user.id, targetRole, req.user.id, targetRole]
     );
 
-    // 4) Garante no maximo uma assinatura ativa por usuario/perfil.
+    // 4) Garante no máximo uma assinatura ativa por usuário/perfil.
     //    Mantem a assinatura ativa mais recente e encerra duplicidades antigas.
     await query(
       `UPDATE ${config.table}
@@ -138,7 +140,7 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
 
     const [plans, subscriptions, usageRows, billings] = await Promise.all([
       query(
-        `SELECT id, name, description, target_role, monthly_price, commission_rate, max_services, max_requests_per_month, support_level, is_active
+        `SELECT id, name, description, target_role, monthly_price, commission_rate, late_fee_rate, billing_due_days, max_services, max_requests_per_month, support_level, is_active
         FROM plans
         WHERE is_active = TRUE AND target_role = ?
         ORDER BY monthly_price ASC`,
@@ -156,6 +158,8 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
           p.target_role,
           p.monthly_price,
           p.commission_rate,
+          p.late_fee_rate,
+          p.billing_due_days,
           p.max_services,
           p.max_requests_per_month,
           p.support_level,
@@ -173,6 +177,7 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
           pb.id,
           pb.plan_id,
           pb.amount,
+          pb.late_fee_rate,
           pb.status,
           pb.boleto_code,
           pb.digitable_line,
@@ -217,7 +222,8 @@ router.get('/mine', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (req,
       },
       billings: billings.map((billing) => ({
         ...billing,
-        amount: Number(billing.amount || 0)
+        amount: Number(billing.amount || 0),
+        late_fee_rate: Number(billing.late_fee_rate || 0)
       }))
     });
   } catch (error) {
@@ -240,7 +246,7 @@ router.post('/subscribe', authenticate, authorize('CLIENTE', 'PRESTADOR'), async
     await connection.beginTransaction();
 
     const [plans] = await connection.execute(
-      `SELECT id, name, monthly_price, max_services, max_requests_per_month
+      `SELECT id, name, monthly_price, late_fee_rate, billing_due_days, max_services, max_requests_per_month
       FROM plans
       WHERE id = ? AND target_role = ? AND is_active = TRUE
       LIMIT 1`,
@@ -250,7 +256,7 @@ router.post('/subscribe', authenticate, authorize('CLIENTE', 'PRESTADOR'), async
 
     if (!plan) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Plano nao encontrado ou indisponivel para seu perfil.' });
+      return res.status(404).json({ message: 'Plano não encontrado ou indisponível para seu perfil.' });
     }
 
     if (targetRole === 'PRESTADOR' && plan.max_services !== null) {
@@ -263,7 +269,7 @@ router.post('/subscribe', authenticate, authorize('CLIENTE', 'PRESTADOR'), async
       if (currentServices > Number(plan.max_services)) {
         await connection.rollback();
         return res.status(409).json({
-          message: 'Este plano possui limite menor que a quantidade de servicos ja cadastrados.'
+          message: 'Este plano possui limite menor que a quantidade de serviços já cadastrados.'
         });
       }
     }
@@ -281,7 +287,7 @@ router.post('/subscribe', authenticate, authorize('CLIENTE', 'PRESTADOR'), async
       const billing = pendingBillings[0];
       await connection.rollback();
       return res.status(200).json({
-        message: billing.plan_id === normalizedPlanId ? 'Ja existe um boleto pendente para este plano.' : 'Ja existe um boleto pendente para outro plano. Cancele-o antes de selecionar um novo plano.',
+        message: billing.plan_id === normalizedPlanId ? 'Já existe um boleto pendente para este plano.' : 'Já existe um boleto pendente para outro plano. Cancele-o antes de selecionar um novo plano.',
         payment: {
           method: 'BOLETO',
           status: 'PENDENTE',
@@ -302,18 +308,20 @@ router.post('/subscribe', authenticate, authorize('CLIENTE', 'PRESTADOR'), async
         referenceId: `PLANO-${req.user.id}-${normalizedPlanId}`,
         amount: monthlyPrice,
         payerName: req.user.name,
-        type: 'PLANO'
+        type: 'PLANO',
+        dueDays: plan.billing_due_days
       });
       await connection.execute(
         `INSERT INTO plan_billing
-          (user_id, target_role, plan_id, amount, boleto_code, digitable_line, due_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [req.user.id, targetRole, normalizedPlanId, monthlyPrice, boleto.code, boleto.digitableLine, boleto.dueDate]
+          (user_id, target_role, plan_id, amount, late_fee_rate, boleto_code, digitable_line, due_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [req.user.id, targetRole, normalizedPlanId, monthlyPrice, Number(plan.late_fee_rate || 0), boleto.code, boleto.digitableLine, boleto.dueDate]
       );
       payment = {
         method: 'BOLETO',
         status: 'PENDENTE',
         amount: monthlyPrice,
+        late_fee_rate: Number(plan.late_fee_rate || 0),
         boleto_code: boleto.code,
         digitable_line: boleto.digitableLine,
         due_date: boleto.dueDate
@@ -334,7 +342,7 @@ router.post('/subscribe', authenticate, authorize('CLIENTE', 'PRESTADOR'), async
 
     await connection.commit();
     return res.status(201).json({
-      message: payment ? 'Boleto gerado com sucesso. O plano sera ativado apos a confirmacao do pagamento.' : 'Plano atualizado com sucesso.',
+      message: payment ? 'Boleto gerado com sucesso. O plano sera ativado após a confirmação do pagamento.' : 'Plano atualizado com sucesso.',
       payment
     });
   } catch (error) {
@@ -361,7 +369,7 @@ router.patch('/billing/:id/cancel', authenticate, authorize('CLIENTE', 'PRESTADO
 
     if (!billings[0]) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Boleto pendente nao encontrado.' });
+      return res.status(404).json({ message: 'Boleto pendente não encontrado.' });
     }
 
     await connection.execute(
@@ -391,6 +399,8 @@ router.get('/admin/summary', authenticate, authorize('ADMIN'), async (_req, res,
         p.target_role,
         p.monthly_price,
         p.commission_rate,
+        p.late_fee_rate,
+        p.billing_due_days,
         p.max_services,
         p.max_requests_per_month,
         p.support_level,
@@ -443,6 +453,8 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
       targetRole = 'PRESTADOR',
       monthlyPrice,
       commissionRate = 0,
+      lateFeeRate = 0,
+      billingDueDays = 3,
       maxServices,
       maxRequestsPerMonth,
       supportLevel,
@@ -450,23 +462,36 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
     } = req.body;
 
     if (!['CLIENTE', 'PRESTADOR'].includes(targetRole)) {
-      return res.status(400).json({ message: 'Publico do plano invalido.' });
+      return res.status(400).json({ message: 'Público do plano invalido.' });
     }
 
     if (!name || !description || monthlyPrice === undefined) {
-      return res.status(400).json({ message: 'Nome, descricao e mensalidade sao obrigatorios.' });
+      return res.status(400).json({ message: 'Nome, descrição e mensalidade sao obrigatórios.' });
+    }
+
+    const normalizedLateFeeRate = Number(lateFeeRate || 0);
+    const normalizedBillingDueDays = Number(billingDueDays || 3);
+
+    if (!Number.isFinite(normalizedLateFeeRate) || normalizedLateFeeRate < 0 || normalizedLateFeeRate > 100) {
+      return res.status(400).json({ message: 'Multa por vencimento deve ficar entre 0% e 100%.' });
+    }
+
+    if (!Number.isInteger(normalizedBillingDueDays) || normalizedBillingDueDays < 1 || normalizedBillingDueDays > 90) {
+      return res.status(400).json({ message: 'Vencimento do boleto deve ficar entre 1 e 90 dias.' });
     }
 
     const result = await query(
       `INSERT INTO plans
-        (name, description, target_role, monthly_price, commission_rate, max_services, max_requests_per_month, support_level, is_active)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (name, description, target_role, monthly_price, commission_rate, late_fee_rate, billing_due_days, max_services, max_requests_per_month, support_level, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name,
         description,
         targetRole,
         Number(monthlyPrice),
         targetRole === 'PRESTADOR' ? Number(commissionRate) : 0,
+        normalizedLateFeeRate,
+        normalizedBillingDueDays,
         targetRole === 'PRESTADOR' && maxServices !== '' && maxServices !== undefined ? Number(maxServices) : null,
         targetRole === 'CLIENTE' && maxRequestsPerMonth !== '' && maxRequestsPerMonth !== undefined ? Number(maxRequestsPerMonth) : null,
         supportLevel || 'Padrao',
@@ -488,6 +513,8 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
       targetRole,
       monthlyPrice,
       commissionRate,
+      lateFeeRate,
+      billingDueDays,
       maxServices,
       maxRequestsPerMonth,
       supportLevel,
@@ -509,7 +536,7 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
 
     if (targetRole !== undefined) {
       if (!['CLIENTE', 'PRESTADOR'].includes(targetRole)) {
-        return res.status(400).json({ message: 'Publico do plano invalido.' });
+        return res.status(400).json({ message: 'Público do plano invalido.' });
       }
       updates.push('target_role = ?');
       params.push(targetRole);
@@ -523,6 +550,24 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
     if (commissionRate !== undefined) {
       updates.push('commission_rate = ?');
       params.push(Number(commissionRate));
+    }
+
+    if (lateFeeRate !== undefined) {
+      const normalizedLateFeeRate = Number(lateFeeRate);
+      if (!Number.isFinite(normalizedLateFeeRate) || normalizedLateFeeRate < 0 || normalizedLateFeeRate > 100) {
+        return res.status(400).json({ message: 'Multa por vencimento deve ficar entre 0% e 100%.' });
+      }
+      updates.push('late_fee_rate = ?');
+      params.push(normalizedLateFeeRate);
+    }
+
+    if (billingDueDays !== undefined) {
+      const normalizedBillingDueDays = Number(billingDueDays);
+      if (!Number.isInteger(normalizedBillingDueDays) || normalizedBillingDueDays < 1 || normalizedBillingDueDays > 90) {
+        return res.status(400).json({ message: 'Vencimento do boleto deve ficar entre 1 e 90 dias.' });
+      }
+      updates.push('billing_due_days = ?');
+      params.push(normalizedBillingDueDays);
     }
 
     if (maxServices !== undefined) {
@@ -557,7 +602,7 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Plano nao encontrado.' });
+      return res.status(404).json({ message: 'Plano não encontrado.' });
     }
 
     return res.json({ message: 'Plano atualizado com sucesso.' });

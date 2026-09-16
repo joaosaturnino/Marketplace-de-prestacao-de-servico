@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { pool, query } from '../db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { auditEvent } from '../services/audit.js';
+import { createNotification } from '../services/notifications.js';
 
 const router = Router();
 
@@ -110,6 +112,7 @@ router.get('/plan-billing', async (_req, res, next) => {
         pb.target_role,
         pb.plan_id,
         pb.amount,
+        pb.late_fee_rate,
         pb.status,
         pb.boleto_code,
         pb.digitable_line,
@@ -155,12 +158,12 @@ router.patch('/plan-billing/:id/status', async (req, res, next) => {
 
     if (!billing) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Boleto nao encontrado.' });
+      return res.status(404).json({ message: 'Boleto não encontrado.' });
     }
 
     if (billing.status !== 'PENDENTE') {
       await connection.rollback();
-      return res.status(409).json({ message: 'Este boleto ja foi finalizado.' });
+      return res.status(409).json({ message: 'Este boleto já foi finalizado.' });
     }
 
     await connection.execute(
@@ -190,6 +193,9 @@ router.patch('/plan-billing/:id/status', async (req, res, next) => {
     }
 
     await connection.commit();
+    await auditEvent(req, 'ADMIN_PLAN_BILLING_STATUS_CHANGED', {
+      metadata: { billingId: billing.id, status }
+    });
     return res.json({
       message: status === 'PAGO'
         ? 'Boleto marcado como pago e assinatura ativada.'
@@ -200,6 +206,40 @@ router.patch('/plan-billing/:id/status', async (req, res, next) => {
     return next(error);
   } finally {
     connection.release();
+  }
+});
+
+router.patch('/plan-billing/:id', async (req, res, next) => {
+  const { dueDate, lateFeeRate } = req.body;
+  const normalizedLateFeeRate = Number(lateFeeRate || 0);
+  const parsedDueDate = new Date(`${dueDate}T00:00:00`);
+
+  if (!dueDate || Number.isNaN(parsedDueDate.getTime())) {
+    return res.status(400).json({ message: 'Informe uma data de vencimento valida.' });
+  }
+
+  if (!Number.isFinite(normalizedLateFeeRate) || normalizedLateFeeRate < 0 || normalizedLateFeeRate > 100) {
+    return res.status(400).json({ message: 'Multa por vencimento deve ficar entre 0% e 100%.' });
+  }
+
+  try {
+    const result = await query(
+      `UPDATE plan_billing
+      SET due_date = ?, late_fee_rate = ?
+      WHERE id = ? AND status = 'PENDENTE'`,
+      [dueDate, normalizedLateFeeRate, req.params.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: 'Boleto pendente não encontrado.' });
+    }
+
+    await auditEvent(req, 'ADMIN_PLAN_BILLING_RULES_CHANGED', {
+      metadata: { billingId: Number(req.params.id), dueDate, lateFeeRate: normalizedLateFeeRate }
+    });
+    return res.json({ message: 'Vencimento e multa do boleto atualizados.' });
+  } catch (error) {
+    return next(error);
   }
 });
 
@@ -259,12 +299,12 @@ router.patch('/withdrawals/:id/status', async (req, res, next) => {
 
     if (!withdrawal) {
       await connection.rollback();
-      return res.status(404).json({ message: 'Saque nao encontrado.' });
+      return res.status(404).json({ message: 'Saque não encontrado.' });
     }
 
     if (withdrawal.status === 'PAGO' && status !== 'PAGO') {
       await connection.rollback();
-      return res.status(409).json({ message: 'Saque pago nao pode ser alterado automaticamente.' });
+      return res.status(409).json({ message: 'Saque pago não pode ser alterado automaticamente.' });
     }
 
     if (withdrawal.status === 'RECUSADO' && status !== 'RECUSADO') {
@@ -297,6 +337,9 @@ router.patch('/withdrawals/:id/status', async (req, res, next) => {
     );
 
     await connection.commit();
+    await auditEvent(req, 'ADMIN_WITHDRAWAL_STATUS_CHANGED', {
+      metadata: { withdrawalId: Number(req.params.id), status }
+    });
     return res.json({ message: 'Status do saque atualizado.' });
   } catch (error) {
     await connection.rollback();
@@ -315,6 +358,10 @@ router.get('/users', async (_req, res, next) => {
         u.email,
         u.role,
         u.status,
+        u.failed_login_attempts,
+        u.locked_until,
+        u.last_login_at,
+        u.password_changed_at,
         u.created_at,
         COALESCE(cp.phone, pp.phone) AS phone,
         COALESCE(cp.city, pp.city) AS city,
@@ -352,19 +399,37 @@ router.patch('/users/:id/status', async (req, res, next) => {
     }
 
     if (Number(req.params.id) === req.user.id && status === 'BLOQUEADO') {
-      return res.status(400).json({ message: 'Voce nao pode bloquear sua propria conta.' });
+      return res.status(400).json({ message: 'Você não pode bloquear sua própria conta.' });
     }
 
     const result = await query(
-      'UPDATE users SET status = ? WHERE id = ?',
-      [status, req.params.id]
+      `UPDATE users
+      SET status = ?,
+        locked_until = CASE WHEN ? = 'ATIVO' THEN NULL ELSE locked_until END,
+        failed_login_attempts = CASE WHEN ? = 'ATIVO' THEN 0 ELSE failed_login_attempts END
+      WHERE id = ?`,
+      [status, status, status, req.params.id]
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Usuario nao encontrado.' });
+      return res.status(404).json({ message: 'Usuário não encontrado.' });
     }
 
-    return res.json({ message: 'Status do usuario atualizado.' });
+    await auditEvent(req, 'ADMIN_USER_STATUS_CHANGED', {
+      userId: Number(req.params.id),
+      severity: status === 'BLOQUEADO' ? 'WARN' : 'INFO',
+      metadata: { status }
+    });
+    await createNotification({
+      userId: Number(req.params.id),
+      title: status === 'ATIVO' ? 'Conta ativada' : 'Conta bloqueada',
+      message: status === 'ATIVO'
+        ? 'Sua conta foi ativada pela administração.'
+        : 'Sua conta foi bloqueada pela administração.',
+      type: status === 'ATIVO' ? 'SUCCESS' : 'DANGER',
+      actionView: 'security'
+    });
+    return res.json({ message: 'Status do usuário atualizado.' });
   } catch (error) {
     return next(error);
   }
@@ -383,10 +448,14 @@ router.patch('/providers/:id/verification', async (req, res, next) => {
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Prestador nao encontrado.' });
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
     }
 
-    return res.json({ message: 'Verificacao do prestador atualizada.' });
+    await auditEvent(req, 'ADMIN_PROVIDER_VERIFICATION_CHANGED', {
+      userId: Number(req.params.id),
+      metadata: { isVerified: Boolean(isVerified) }
+    });
+    return res.json({ message: 'Verificação do prestador atualizada.' });
   } catch (error) {
     return next(error);
   }

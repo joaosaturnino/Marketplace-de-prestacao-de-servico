@@ -27,11 +27,11 @@ router.get('/:requestId', authenticate, async (req, res, next) => {
     const request = await getRequestAccess(req.params.requestId, req.user);
 
     if (request === null) {
-      return res.status(404).json({ message: 'Solicitacao nao encontrada.' });
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
     }
 
     if (request === false) {
-      return res.status(403).json({ message: 'Voce nao tem acesso a esta conversa.' });
+      return res.status(403).json({ message: 'Você não tem acesso a esta conversa.' });
     }
 
     const rows = await query(
@@ -64,17 +64,17 @@ router.post('/:requestId', authenticate, async (req, res, next) => {
       return res.status(400).json({ message: 'Digite uma mensagem.' });
     }
     if (text.length > 4000) {
-      return res.status(400).json({ message: 'A mensagem deve ter no maximo 4000 caracteres.' });
+      return res.status(400).json({ message: 'A mensagem deve ter no máximo 4000 caracteres.' });
     }
 
     const request = await getRequestAccess(req.params.requestId, req.user);
 
     if (request === null) {
-      return res.status(404).json({ message: 'Solicitacao nao encontrada.' });
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
     }
 
     if (request === false) {
-      return res.status(403).json({ message: 'Voce nao tem acesso a esta conversa.' });
+      return res.status(403).json({ message: 'Você não tem acesso a esta conversa.' });
     }
 
     const result = await query(

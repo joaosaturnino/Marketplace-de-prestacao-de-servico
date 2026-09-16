@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "npm run build && npm run preview",
+    "dev": "vite --host 0.0.0.0 --configLoader native",
     "dev:vite": "vite --host 0.0.0.0 --configLoader native",
+    "dev:preview": "npm run build && npm run preview",
     "build": "vite build --configLoader native",
     "preview": "vite preview --host 0.0.0.0 --configLoader native"
   },

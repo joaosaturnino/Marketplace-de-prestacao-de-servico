@@ -1,0 +1,138 @@
+# Perfis e funcionalidades
+
+O sistema possui três perfis principais. Cada perfil recebe telas e permissões específicas.
+
+## Cliente
+
+O cliente usa o sistema para encontrar, contratar e acompanhar serviços.
+
+Funcionalidades principais:
+
+- visão geral com resumo da conta;
+- alertas de pendências;
+- suporte por chamados;
+- rotina/checklist pessoal;
+- orçamento e controle de gastos;
+- agenda de atendimentos;
+- busca de serviços;
+- favoritos e filtros;
+- solicitações;
+- pagamentos;
+- boletos;
+- planos;
+- perfil.
+
+Fluxo básico:
+
+1. Cliente entra na plataforma.
+2. Busca um serviço.
+3. Seleciona forma de pagamento.
+4. Cria solicitação.
+5. Acompanha status, mensagens e pagamento.
+6. Avalia o atendimento quando concluído.
+
+## Prestador
+
+O prestador usa o sistema para cadastrar serviços e gerenciar sua operação.
+
+Funcionalidades principais:
+
+- visão geral de atendimentos e receita;
+- alertas operacionais;
+- suporte por chamados;
+- metas;
+- precificação;
+- carteira de clientes;
+- cadastro e edição de serviços;
+- solicitações recebidas;
+- agenda;
+- financeiro;
+- boletos;
+- conta de saque;
+- planos;
+- avaliações;
+- perfil.
+
+Fluxo básico:
+
+1. Prestador cria ou atualiza seu perfil.
+2. Escolhe plano, quando necessário.
+3. Cadastra serviços.
+4. Recebe solicitações.
+5. Aceita, inicia e conclui atendimentos.
+6. Acompanha taxas, saldo e saques.
+
+## Administrador
+
+O administrador gerencia a plataforma como um todo.
+
+Funcionalidades principais:
+
+- visão geral do sistema;
+- alertas da plataforma;
+- chamados de suporte;
+- simulador comercial;
+- relatórios;
+- auditoria;
+- financeiro;
+- boletos;
+- saques;
+- planos;
+- usuários;
+- categorias;
+- operação;
+- perfil.
+
+Fluxo básico:
+
+1. Administrador monitora indicadores.
+2. Revisa pendências em auditoria.
+3. Acompanha boletos, pagamentos e saques.
+4. Gerencia planos, categorias e usuários.
+5. Responde chamados de clientes e prestadores.
+
+## Status importantes
+
+### Solicitações
+
+```txt
+SOLICITADO
+ACEITO
+EM_ANDAMENTO
+CONCLUIDO
+CANCELADO
+```
+
+### Pagamentos
+
+```txt
+PENDENTE
+PAGO
+ESTORNADO
+```
+
+### Chamados
+
+```txt
+ABERTO
+EM_ANALISE
+RESPONDIDO
+FECHADO
+```
+
+### Saques
+
+```txt
+SOLICITADO
+PROCESSANDO
+PAGO
+RECUSADO
+```
+
+## Contas de teste
+
+```txt
+admin@servicos.local / admin123
+cliente@servicos.local / cliente123
+prestador@servicos.local / prestador123
+```

@@ -1,22 +1,17 @@
 import { Router } from 'express';
-import jwt from 'jsonwebtoken';
-import { config } from '../config.js';
 import { pool, query } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
+import { auditEvent } from '../services/audit.js';
+import { normalizeEmail, normalizeText, validateEmail } from '../services/validation.js';
 
 const router = Router();
 
-function signUser(user) {
-  return jwt.sign(
-    { id: user.id, name: user.name, email: user.email, role: user.role },
-    config.jwtSecret,
-    { expiresIn: '7d' }
-  );
-}
-
 async function getProfile(user) {
   const users = await query(
-    'SELECT id, name, email, role, status, created_at FROM users WHERE id = ? LIMIT 1',
+    `SELECT id, name, email, role, status, last_login_at, password_changed_at, created_at
+    FROM users
+    WHERE id = ?
+    LIMIT 1`,
     [user.id]
   );
   const base = users[0];
@@ -47,7 +42,7 @@ router.get('/', authenticate, async (req, res, next) => {
     const profile = await getProfile(req.user);
 
     if (!profile) {
-      return res.status(404).json({ message: 'Perfil nao encontrado.' });
+      return res.status(404).json({ message: 'Perfil não encontrado.' });
     }
 
     return res.json(profile);
@@ -58,11 +53,14 @@ router.get('/', authenticate, async (req, res, next) => {
 
 router.patch('/', authenticate, async (req, res, next) => {
   const { name, email, phone, city, state, address, document, bio } = req.body;
-  const normalizedName = String(name || '').trim();
-  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const normalizedName = normalizeText(name, 120);
+  const normalizedEmail = normalizeEmail(email);
 
   if (!normalizedName || !normalizedEmail) {
-    return res.status(400).json({ message: 'Nome e email sao obrigatorios.' });
+    return res.status(400).json({ message: 'Nome e email são obrigatórios.' });
+  }
+  if (!validateEmail(normalizedEmail)) {
+    return res.status(400).json({ message: 'Informe um email válido.' });
   }
 
   const connection = await pool.getConnection();
@@ -99,15 +97,23 @@ router.patch('/', authenticate, async (req, res, next) => {
     }
 
     await connection.commit();
+    await auditEvent(req, 'PROFILE_UPDATED', {
+      metadata: {
+        emailChanged: normalizedEmail !== req.user.email
+      }
+    });
 
     const user = { id: req.user.id, name: normalizedName, email: normalizedEmail, role: req.user.role };
     const profile = await getProfile(user);
-    return res.json({ token: signUser(user), user, profile, message: 'Perfil atualizado com sucesso.' });
+    const token = req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7)
+      : null;
+    return res.json({ token, user, profile, message: 'Perfil atualizado com sucesso.' });
   } catch (error) {
     await connection.rollback();
 
     if (error.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Ja existe um usuario com este email.' });
+      return res.status(409).json({ message: 'Já existe um usuário com este email.' });
     }
 
     return next(error);

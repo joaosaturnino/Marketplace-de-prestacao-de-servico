@@ -11,8 +11,81 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('CLIENTE', 'PRESTADOR', 'ADMIN') NOT NULL,
   status ENUM('ATIVO', 'BLOQUEADO') NOT NULL DEFAULT 'ATIVO',
+  failed_login_attempts INT NOT NULL DEFAULT 0,
+  locked_until DATETIME,
+  last_login_at DATETIME,
+  password_changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS security_events (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT,
+  event_type VARCHAR(80) NOT NULL,
+  severity ENUM('INFO', 'WARN', 'ALERT') NOT NULL DEFAULT 'INFO',
+  ip_address VARCHAR(64),
+  user_agent VARCHAR(255),
+  metadata JSON,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_security_events_user_created (user_id, created_at),
+  INDEX idx_security_events_type_created (event_type, created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  token_hash VARCHAR(255) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used_at DATETIME,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_password_reset_tokens_user (user_id, created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id CHAR(36) PRIMARY KEY,
+  user_id INT NOT NULL,
+  ip_address VARCHAR(64),
+  user_agent VARCHAR(255),
+  revoked_at DATETIME,
+  last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_user_sessions_user_active (user_id, revoked_at, expires_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  title VARCHAR(140) NOT NULL,
+  message VARCHAR(255) NOT NULL,
+  type ENUM('INFO', 'SUCCESS', 'WARNING', 'DANGER') NOT NULL DEFAULT 'INFO',
+  action_view VARCHAR(60),
+  read_at DATETIME,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_notifications_user_created (user_id, created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS provider_verification_requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  provider_id INT NOT NULL,
+  document_type ENUM('CPF', 'CNPJ', 'MEI', 'OUTRO') NOT NULL DEFAULT 'OUTRO',
+  document_number VARCHAR(40) NOT NULL,
+  document_url VARCHAR(255),
+  notes TEXT,
+  status ENUM('PENDENTE', 'APROVADO', 'RECUSADO') NOT NULL DEFAULT 'PENDENTE',
+  reviewed_by INT,
+  review_note TEXT,
+  reviewed_at DATETIME,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_provider_verification_status (status, created_at),
+  FOREIGN KEY (provider_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS client_profiles (
@@ -90,6 +163,8 @@ CREATE TABLE IF NOT EXISTS plans (
   target_role ENUM('CLIENTE', 'PRESTADOR') NOT NULL DEFAULT 'PRESTADOR',
   monthly_price DECIMAL(10,2) NOT NULL DEFAULT 0,
   commission_rate DECIMAL(5,2) NOT NULL DEFAULT 12.00,
+  late_fee_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  billing_due_days INT NOT NULL DEFAULT 3,
   max_services INT,
   max_requests_per_month INT,
   support_level VARCHAR(90) NOT NULL DEFAULT 'Padrao',
@@ -130,6 +205,7 @@ CREATE TABLE IF NOT EXISTS plan_billing (
   target_role ENUM('CLIENTE', 'PRESTADOR') NOT NULL,
   plan_id INT NOT NULL,
   amount DECIMAL(10,2) NOT NULL,
+  late_fee_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
   status ENUM('PENDENTE', 'PAGO', 'CANCELADO') NOT NULL DEFAULT 'PENDENTE',
   boleto_code VARCHAR(48) NOT NULL,
   digitable_line VARCHAR(100) NOT NULL,
@@ -181,6 +257,29 @@ CREATE TABLE IF NOT EXISTS service_request_messages (
   message TEXT NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (request_id) REFERENCES service_requests(id) ON DELETE CASCADE,
+  FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  subject VARCHAR(160) NOT NULL,
+  category ENUM('PAGAMENTO', 'ATENDIMENTO', 'PLANO', 'CONTA', 'TECNICO', 'OUTRO') NOT NULL DEFAULT 'OUTRO',
+  priority ENUM('BAIXA', 'MEDIA', 'ALTA') NOT NULL DEFAULT 'MEDIA',
+  status ENUM('ABERTO', 'EM_ANALISE', 'RESPONDIDO', 'FECHADO') NOT NULL DEFAULT 'ABERTO',
+  last_message_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS support_ticket_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ticket_id INT NOT NULL,
+  sender_id INT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE,
   FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
