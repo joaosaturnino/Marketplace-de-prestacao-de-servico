@@ -12,6 +12,7 @@ Marketplace de contratação e gestão de serviços com versão web, app mobile 
 - [Versão web](docs/06-web.md)
 - [Versão mobile](docs/07-mobile.md)
 - [Deploy e publicação](docs/08-deploy.md)
+- [Manual do usuário web e mobile](docs/09-manual-do-usuario.md)
 
 ## Começo rápido
 

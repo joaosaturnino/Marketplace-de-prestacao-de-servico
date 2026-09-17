@@ -5,6 +5,7 @@ export const nav = {
   CLIENTE: [
     ['overview', 'Resumo'],
     ['alerts', 'Alertas'],
+    ['notifications', 'Notificações'],
     ['support', 'Suporte'],
     ['routine', 'Rotina'],
     ['budget', 'Gastos'],
@@ -20,6 +21,7 @@ export const nav = {
   PRESTADOR: [
     ['overview', 'Resumo'],
     ['alerts', 'Alertas'],
+    ['notifications', 'Notificações'],
     ['support', 'Suporte'],
     ['goals', 'Metas'],
     ['pricing', 'Preços'],
@@ -30,6 +32,7 @@ export const nav = {
     ['boletos', 'Boletos'],
     ['payouts', 'Saques'],
     ['plans', 'Planos'],
+    ['verification', 'Verificação'],
     ['reviews', 'Avaliações'],
     ['agenda', 'Agenda'],
     ['security', 'Segurança'],
@@ -38,6 +41,7 @@ export const nav = {
   ADMIN: [
     ['overview', 'Resumo'],
     ['alerts', 'Alertas'],
+    ['notifications', 'Notificações'],
     ['support', 'Suporte'],
     ['simulator', 'Simulador'],
     ['reports', 'Relatórios'],
@@ -63,18 +67,18 @@ export const bottomNav = {
 
 export const menuGroups = {
   CLIENTE: [
-    ['Principal', ['overview', 'alerts', 'support', 'services', 'requests', 'agenda']],
+    ['Principal', ['overview', 'alerts', 'notifications', 'support', 'services', 'requests', 'agenda']],
     ['Organização', ['routine', 'budget', 'payments', 'boletos', 'plans']],
     ['Conta', ['security', 'profile']]
   ],
   PRESTADOR: [
-    ['Principal', ['overview', 'alerts', 'support', 'requests', 'agenda', 'services']],
+    ['Principal', ['overview', 'alerts', 'notifications', 'support', 'requests', 'agenda', 'services']],
     ['Crescimento', ['goals', 'pricing', 'clients', 'reviews']],
     ['Financeiro', ['finance', 'boletos', 'payouts', 'plans']],
-    ['Conta', ['security', 'profile']]
+    ['Conta', ['verification', 'security', 'profile']]
   ],
   ADMIN: [
-    ['Principal', ['overview', 'alerts', 'support', 'audit', 'operations']],
+    ['Principal', ['overview', 'alerts', 'notifications', 'support', 'audit', 'operations']],
     ['Gestão', ['simulator', 'reports', 'finance', 'boletos']],
     ['Administração', ['withdrawals', 'plans', 'verifications', 'users', 'categories']],
     ['Conta', ['security', 'profile']]
@@ -84,6 +88,7 @@ export const menuGroups = {
 export const routeDetails = {
   overview: ['RS', 'Painel inicial e indicadores principais'],
   alerts: ['AL', 'Pendências importantes e ações recomendadas'],
+  notifications: ['NT', 'Atualizações e avisos da sua conta'],
   support: ['SP', 'Chamados, respostas e atendimento da plataforma'],
   routine: ['RT', 'Checklist e pendências pessoais'],
   budget: ['GT', 'Gastos, totais e serviços pagos'],
@@ -93,6 +98,8 @@ export const routeDetails = {
   payments: ['PG', 'Formas de pagamento e confirmações'],
   boletos: ['BL', 'Cobranças por boleto'],
   plans: ['PL', 'Planos, limites e assinaturas'],
+  verification: ['VF', 'Envio de dados para análise cadastral'],
+  verifications: ['VF', 'Análise documental de prestadores'],
   security: ['SG', 'Senha, acessos e verificações de segurança'],
   profile: ['PF', 'Dados da conta e perfil'],
   goals: ['MT', 'Metas comerciais e progresso'],
@@ -105,7 +112,6 @@ export const routeDetails = {
   reports: ['RL', 'Bases e relatórios gerenciais'],
   audit: ['AD', 'Riscos e inconsistencias'],
   withdrawals: ['SQ', 'Saques de prestadores'],
-  verifications: ['VF', 'Análise documental de prestadores'],
   users: ['US', 'Usuários da plataforma'],
   categories: ['CT', 'Categorias de serviços'],
   operations: ['OP', 'Operação e solicitações'],
@@ -115,6 +121,7 @@ export const routeDetails = {
 export const routeIcons = {
   overview: 'dashboard',
   alerts: 'alert',
+  notifications: 'alert',
   support: 'chat',
   routine: 'checklist',
   budget: 'wallet',
@@ -124,6 +131,8 @@ export const routeIcons = {
   payments: 'card',
   boletos: 'receipt',
   plans: 'shield',
+  verification: 'shield',
+  verifications: 'shield',
   security: 'shield',
   profile: 'user',
   goals: 'target',
@@ -136,7 +145,6 @@ export const routeIcons = {
   reports: 'report',
   audit: 'shield',
   withdrawals: 'cash',
-  verifications: 'shield',
   users: 'users',
   categories: 'tag',
   operations: 'list',
