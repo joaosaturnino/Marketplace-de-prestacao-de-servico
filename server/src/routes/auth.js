@@ -4,8 +4,11 @@ import { Router } from 'express';
 import { config } from '../config.js';
 import { pool, query } from '../db.js';
 import { auditEvent } from '../services/audit.js';
-import { createSessionToken, revokeOtherSessions } from '../services/sessions.js';
+import { authenticate } from '../middleware/auth.js';
+import { clearSessionCookie, createSessionToken, revokeOtherSessions, revokeSession } from '../services/sessions.js';
 import { normalizeEmail, normalizeText, validateEmail, validatePasswordStrength } from '../services/validation.js';
+import { decryptTotpSecret, verifyTotp } from '../services/totp.js';
+import { sendConfiguredEmail } from '../services/outbound.js';
 
 const router = Router();
 const MAX_FAILED_ATTEMPTS = 5;
@@ -31,6 +34,13 @@ router.post('/register', async (req, res, next) => {
   const connection = await pool.getConnection();
 
   try {
+    const [settings] = await connection.execute(
+      "SELECT setting_value FROM platform_settings WHERE setting_key = 'allow_new_registrations' LIMIT 1"
+    );
+    if (settings[0]?.setting_value === 'false') {
+      return res.status(403).json({ message: 'Novos cadastros estão temporariamente suspensos pela administração.' });
+    }
+
     await connection.beginTransaction();
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -77,7 +87,7 @@ router.post('/register', async (req, res, next) => {
 
 router.post('/login', async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, twoFactorCode } = req.body;
     const normalizedEmail = normalizeEmail(email);
 
     if (!normalizedEmail || !password) {
@@ -88,7 +98,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const users = await query(
-      `SELECT id, name, email, password_hash, role, status, failed_login_attempts, locked_until
+      `SELECT id, name, email, password_hash, role, status, failed_login_attempts, locked_until, two_factor_secret, two_factor_enabled
       FROM users
       WHERE email = ?
       LIMIT 1`,
@@ -126,6 +136,23 @@ router.post('/login', async (req, res, next) => {
     if (user.status !== 'ATIVO') {
       await auditEvent(req, 'AUTH_LOGIN_BLOCKED_USER', { userId: user.id, severity: 'WARN' });
       return res.status(403).json({ message: 'Usuário bloqueado.' });
+    }
+
+    if (user.two_factor_enabled) {
+      if (!twoFactorCode) {
+        await auditEvent(req, 'AUTH_TWO_FACTOR_REQUIRED', { userId: user.id });
+        return res.status(428).json({ message: 'Informe o código do aplicativo autenticador.', requiresTwoFactor: true });
+      }
+      let validCode = false;
+      try {
+        validCode = verifyTotp(decryptTotpSecret(user.two_factor_secret), twoFactorCode);
+      } catch {
+        validCode = false;
+      }
+      if (!validCode) {
+        await auditEvent(req, 'AUTH_TWO_FACTOR_FAILED', { userId: user.id, severity: 'WARN' });
+        return res.status(401).json({ message: 'Código de autenticação inválido.', requiresTwoFactor: true });
+      }
     }
 
     await query(
@@ -171,7 +198,20 @@ router.post('/forgot-password', async (req, res, next) => {
     await auditEvent(req, 'AUTH_PASSWORD_RESET_REQUESTED', { userId: user.id });
 
     const response = { message: 'Se o email estiver cadastrado, enviaremos instruções para redefinir a senha.' };
-    if (!config.isProduction) {
+    let emailSent = false;
+    try {
+      const resetUrl = new URL(config.integrations.publicWebUrl);
+      resetUrl.searchParams.set('reset', token);
+      emailSent = await sendConfiguredEmail({
+        to: user.email,
+        subject: 'Redefina sua senha do Pra Já',
+        text: `Recebemos um pedido para redefinir sua senha. Acesse este link em até 30 minutos: ${resetUrl.toString()}\n\nSe você não fez este pedido, ignore esta mensagem.`
+      });
+    } catch (error) {
+      console.error('Falha ao enviar email de recuperação de senha:', error.message);
+    }
+
+    if (!config.isProduction && !emailSent) {
       response.resetToken = token;
     }
 
@@ -235,6 +275,18 @@ router.post('/reset-password', async (req, res, next) => {
     return next(error);
   } finally {
     connection.release();
+  }
+});
+
+router.post('/logout', authenticate, async (req, res, next) => {
+  try {
+    if (req.user.sessionId) await revokeSession(req.user.id, req.user.sessionId);
+    clearSessionCookie(res);
+    await auditEvent(req, 'AUTH_LOGOUT', { userId: req.user.id });
+    return res.status(204).end();
+  } catch (error) {
+    clearSessionCookie(res);
+    return next(error);
   }
 });
 

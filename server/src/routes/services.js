@@ -192,7 +192,7 @@ router.patch('/:id/status', authenticate, authorize('PRESTADOR'), async (req, re
     const { status } = req.body;
 
     if (!['ATIVO', 'PAUSADO'].includes(status)) {
-      return res.status(400).json({ message: 'Status invalido.' });
+      return res.status(400).json({ message: 'Status inválido.' });
     }
 
     const result = await query(

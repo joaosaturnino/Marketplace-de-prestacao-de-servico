@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { validateCategoryInput } from '../services/category-validation.js';
+import { auditEvent } from '../services/audit.js';
 
 const router = Router();
 
@@ -15,16 +17,16 @@ router.get('/', async (_req, res, next) => {
 
 router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { name, description } = req.body;
-
-    if (!String(name || '').trim()) {
-      return res.status(400).json({ message: 'Nome da categoria e obrigatório.' });
-    }
+    const validation = validateCategoryInput(req.body);
+    if (validation.error) return res.status(400).json({ message: validation.error });
+    const { name, description } = validation.value;
 
     const result = await query(
       'INSERT INTO service_categories (name, description) VALUES (?, ?)',
-      [String(name).trim(), description ? String(description).trim() : null]
+      [name, description]
     );
+
+    await auditEvent(req, 'ADMIN_CATEGORY_CREATED', { metadata: { categoryId: result.insertId, name } });
 
     return res.status(201).json({ id: result.insertId, message: 'Categoria criada com sucesso.' });
   } catch (error) {
@@ -37,22 +39,19 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
 
 router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { name, description } = req.body;
+    const validation = validateCategoryInput(req.body, { partial: true });
+    if (validation.error) return res.status(400).json({ message: validation.error });
     const updates = [];
     const params = [];
 
-    if (name !== undefined) {
+    if (validation.value.name !== undefined) {
       updates.push('name = ?');
-      params.push(String(name).trim());
+      params.push(validation.value.name);
     }
 
-    if (description !== undefined) {
+    if (validation.value.description !== undefined) {
       updates.push('description = ?');
-      params.push(description || null);
-    }
-
-    if (!updates.length) {
-      return res.status(400).json({ message: 'Informe ao menos um campo para atualizar.' });
+      params.push(validation.value.description);
     }
 
     params.push(req.params.id);
@@ -65,6 +64,10 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
     if (result.affectedRows === 0) {
       return res.status(404).json({ message: 'Categoria não encontrada.' });
     }
+
+    await auditEvent(req, 'ADMIN_CATEGORY_UPDATED', {
+      metadata: { categoryId: Number(req.params.id), changedFields: Object.keys(validation.value) }
+    });
 
     return res.json({ message: 'Categoria atualizada com sucesso.' });
   } catch (error) {

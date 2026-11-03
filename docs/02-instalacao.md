@@ -38,9 +38,15 @@ DB_USER=root
 DB_PASSWORD=
 DB_NAME=prestacao_servicos
 DB_POOL_SIZE=10
+DB_SSL=false
+DB_SSL_REJECT_UNAUTHORIZED=true
 ```
 
+Em desenvolvimento, `LOAD_DEMO_DATA=true` cria as contas de teste. Em produção, esses dados são desativados automaticamente. Para inicializar um banco de produção vazio, configure temporariamente `BOOTSTRAP_ADMIN_EMAIL` e uma `BOOTSTRAP_ADMIN_PASSWORD` com pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo; remova essas variáveis após o primeiro `db:init`.
+
 Substitua `SEU_IP_LOCAL` pelo IP da máquina quando precisar acessar a API de outro dispositivo da rede.
+
+Em produção, `DB_SSL=true` é obrigatório. Mantenha `DB_SSL_REJECT_UNAUTHORIZED=true` para verificar o certificado do servidor MySQL; desative a verificação somente em infraestrutura privada controlada e com avaliação de risco documentada.
 
 ## Configurar mobile
 
@@ -53,7 +59,7 @@ copy mobile\.env.example mobile\.env
 Exemplo:
 
 ```env
-EXPO_PUBLIC_API_URL=http://SEU_IP_LOCAL:3333/api
+EXPO_PUBLIC_API_URL=https://api.example.com/api
 EXPO_PUBLIC_WEB_URL=http://SEU_IP_LOCAL:4173
 ```
 
@@ -65,7 +71,13 @@ Use o IP da máquina na rede local, não `localhost`, quando testar em celular f
 npm run db:init
 ```
 
-Esse comando executa o script `server/scripts/init-db.js`, criando tabelas e dados iniciais.
+Esse comando executa o script `server/scripts/init-db.js`, criando tabelas e dados iniciais. Planos de referência são sempre carregados; usuários e serviços demonstrativos dependem de `LOAD_DEMO_DATA`.
+
+Para aplicar somente as migrações versionadas pendentes no banco já existente, sem importar dados demonstrativos, execute:
+
+```bash
+npm run db:migrate
+```
 
 ## Rodar API e web juntos
 

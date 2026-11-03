@@ -29,7 +29,7 @@ Centralizar em um único sistema:
 - **Segurança**: senha forte, bloqueio temporário por tentativas inválidas, auditoria de eventos e invalidação de sessões antigas após troca de senha.
 - **Serviços**: catálogo público, cadastro de serviços por prestadores e pausa/ativação.
 - **Solicitações**: contratação, agenda, status e mensagens.
-- **Pagamentos**: PIX, boleto, cartão e dinheiro.
+- **Pagamentos**: modo demonstrativo, checkout hospedado Mercado Pago/Stripe, webhooks assinados, reconciliação e estornos idempotentes.
 - **Planos**: assinaturas para clientes e prestadores, limites, comissões e cobranças.
 - **Boletos**: boletos de serviços e de planos.
 - **Financeiro**: taxas, repasses, saldo do prestador e saques.
@@ -46,6 +46,16 @@ Centralizar em um único sistema:
 | API | Node.js, Express |
 | Banco | MySQL |
 | Autenticação | JWT, bcrypt |
+| Observabilidade | Health checks, métricas Prometheus, logs estruturados e painel administrativo |
+
+## Organização da API
+
+- `server/src/app.js`: constrói a aplicação Express, registra segurança, observabilidade e rotas, sem abrir porta ou executar migrações.
+- `server/src/index.js`: aplica migrações, inicia o servidor e controla reconciliação e encerramento seguro.
+- `server/src/routes/`: módulos HTTP separados por domínio.
+- `server/src/services/`: regras compartilhadas, integrações e tarefas de infraestrutura.
+
+Essa separação permite testar a aplicação sem disputar a porta `3333` e mantém a inicialização de produção isolada das rotas.
 
 ## Endereços locais padrão
 

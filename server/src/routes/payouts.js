@@ -62,7 +62,7 @@ router.patch('/account', async (req, res, next) => {
     } = req.body;
 
     if (!['PIX', 'CONTA_BANCARIA'].includes(payoutMethod)) {
-      return res.status(400).json({ message: 'Metodo de saque invalido.' });
+      return res.status(400).json({ message: 'Método de saque inválido.' });
     }
 
     if (payoutMethod === 'PIX' && !pixKey) {
@@ -114,7 +114,7 @@ router.post('/withdraw', async (req, res, next) => {
   }
 
   if (!['PIX', 'CONTA_BANCARIA'].includes(method)) {
-    return res.status(400).json({ message: 'Metodo de saque invalido.' });
+    return res.status(400).json({ message: 'Método de saque inválido.' });
   }
 
   const connection = await pool.getConnection();

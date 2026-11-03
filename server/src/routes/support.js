@@ -154,7 +154,7 @@ router.post('/tickets/:id/messages', async (req, res, next) => {
 
 router.patch('/tickets/:id/status', async (req, res, next) => {
   const status = normalizeOption(req.body.status, ['ABERTO', 'EM_ANALISE', 'RESPONDIDO', 'FECHADO'], '');
-  if (!status) return res.status(400).json({ message: 'Status de chamado invalido.' });
+  if (!status) return res.status(400).json({ message: 'Status de chamado inválido.' });
 
   try {
     const ticket = await getTicketAccess(req.params.id, req.user);

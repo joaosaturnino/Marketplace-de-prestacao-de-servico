@@ -4,6 +4,17 @@ import { config } from '../config.js';
 import { query } from '../db.js';
 import { getRequestIp, getUserAgent } from './audit.js';
 
+export const SESSION_COOKIE = 'praja_session';
+
+export function clearSessionCookie(res) {
+  res.clearCookie(SESSION_COOKIE, {
+    httpOnly: true,
+    secure: config.isProduction,
+    sameSite: 'lax',
+    path: '/api'
+  });
+}
+
 export async function createSessionToken(req, user) {
   const sessionId = crypto.randomUUID();
   await query(

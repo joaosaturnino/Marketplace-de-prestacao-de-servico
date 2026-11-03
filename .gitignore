@@ -1,8 +1,12 @@
 node_modules/
+backups/
 dist/
+dist-check/
 build/
 .env
 .DS_Store
 npm-debug.log*
 coverage/
 .expo/
+.npm-cache/
+.vite-cache/

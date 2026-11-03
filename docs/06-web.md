@@ -2,6 +2,12 @@
 
 A versão web é feita em React com Vite e fica na pasta `client/`.
 
+## Central operacional
+
+A tela **Central de atendimentos** fica em um módulo separado em `client/src/features/operations/`. Ela adapta ações e dados ao perfil conectado: cliente e prestador negociam reagendamentos e abrem contestações; o administrador realiza a mediação. A interface possui filtros, estados vazios, atualização manual e layout responsivo.
+
+As telas **Profissionais** e **Meu portfólio** ficam em `client/src/features/providers/`. O diretório reúne filtros, favoritos persistidos e perfil detalhado; o portfólio mantém sua própria gestão de conteúdo.
+
 ## Rodar em desenvolvimento
 
 Na raiz do projeto:
@@ -47,9 +53,20 @@ npm run dev:preview --workspace client
 | Arquivo | Finalidade |
 | --- | --- |
 | `client/src/main.jsx` | Entrada da aplicação React. |
-| `client/src/App.jsx` | Telas, estados e regras principais da web. |
+| `client/src/App.jsx` | Composição das telas, estados globais e orquestração principal. |
+| `client/src/features/admin/AdminUsersDashboard.jsx` | Gestão modular de usuários, verificação de prestadores e configuração de taxas. |
+| `client/src/features/admin/AdminPlansDashboard.jsx` | Gestão modular de planos, mensalidades, limites, comissões, vencimentos e multas. |
+| `client/src/features/admin/FinanceDashboard.jsx` | Conciliação administrativa, taxas, repasses e livro de transações. |
+| `client/src/features/admin/AdminReportsDashboard.jsx` | Relatórios administrativos e exportação padronizada em CSV. |
+| `client/src/features/admin/AdminAuditDashboard.jsx` | Pontuação de controle e checklist de riscos operacionais, financeiros e cadastrais. |
+| `client/src/features/admin/AdminWithdrawalsDashboard.jsx` | Análise e processamento de solicitações de saque. |
+| `client/src/features/admin/AdminCategoriesDashboard.jsx` | Cadastro e edição das categorias de serviço. |
 | `client/src/api.js` | Comunicação com a API. |
 | `client/src/config/navigation.jsx` | Configuração de navegação e menus. |
+| `client/src/features/payments/ServiceRequestModal.jsx` | Fluxo modular de contratação e escolha de pagamento. |
+| `client/src/features/payments/PlanBoleto.jsx` | Exibição, cópia e impressão reutilizável de boletos. |
+| `client/src/features/support/SupportDashboard.jsx` | Abertura, acompanhamento e resposta de chamados. |
+| `client/src/components/DataTable.jsx` | Tabela compartilhada com pesquisa, ordenação e exportação CSV. |
 | `client/src/styles.css` | Estilos globais, responsividade e aparência mobile/web. |
 
 ## Navegação
@@ -80,6 +97,8 @@ O cabeçalho exibe:
 
 Isso ajuda a saber rapidamente se a sessão atual é de cliente, prestador ou administrador.
 
+Na administração, a tela **Usuários** permite definir uma taxa percentual padrão para cada prestador e exceções específicas por serviço. O cartão mostra os tipos de serviço cadastrados, a taxa do plano e a taxa efetivamente aplicada. A taxa específica do serviço tem prioridade sobre a taxa padrão do prestador, seguida pela taxa do plano e pela taxa padrão da plataforma.
+
 ## Telas por perfil
 
 ### Cliente
@@ -90,6 +109,7 @@ Isso ajuda a saber rapidamente se a sessão atual é de cliente, prestador ou ad
 - rotina;
 - orçamento;
 - agenda;
+- endereços;
 - serviços;
 - favoritos;
 - solicitações;
@@ -109,6 +129,7 @@ Isso ajuda a saber rapidamente se a sessão atual é de cliente, prestador ou ad
 - serviços;
 - solicitações;
 - agenda;
+- disponibilidade semanal;
 - financeiro;
 - boletos;
 - saques;
@@ -130,6 +151,7 @@ Isso ajuda a saber rapidamente se a sessão atual é de cliente, prestador ou ad
 - planos;
 - usuários;
 - categorias;
+- configurações da plataforma;
 - operação;
 - perfil.
 

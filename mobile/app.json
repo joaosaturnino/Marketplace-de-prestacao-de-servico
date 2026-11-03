@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "ServicosPro",
-    "slug": "servicospro-mobile",
+    "name": "Pra Já",
+    "slug": "praja-mobile",
+    "scheme": "praja",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -14,15 +14,16 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0f766e"
+        "backgroundColor": "#087f70"
       }
-    },
-    "extra": {
-      "apiUrl": "http://172.16.0.81:3333/api"
     },
     "platforms": [
       "ios",
       "android"
+    ],
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications"
     ]
   }
 }

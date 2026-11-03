@@ -1,83 +1,24 @@
-import cors from 'cors';
-import express from 'express';
+import { createApp } from './app.js';
 import { config } from './config.js';
-import { testDatabaseConnection } from './db.js';
-import adminRoutes from './routes/admin.js';
-import authRoutes from './routes/auth.js';
-import categoryRoutes from './routes/categories.js';
-import messageRoutes from './routes/messages.js';
-import notificationRoutes from './routes/notifications.js';
-import planRoutes from './routes/plans.js';
-import payoutRoutes from './routes/payouts.js';
-import profileRoutes from './routes/profile.js';
-import requestRoutes from './routes/requests.js';
-import reviewRoutes from './routes/reviews.js';
-import securityRoutes from './routes/security.js';
-import serviceRoutes from './routes/services.js';
-import supportRoutes from './routes/support.js';
-import verificationRoutes from './routes/verification.js';
-import { rateLimit, requireJson, securityHeaders } from './middleware/security.js';
+import { pool } from './db.js';
+import { applyDatabaseMigrations, assertDatabaseMigrationsCurrent } from './services/migrations.js';
+import { startPaymentReconciliationScheduler, stopPaymentReconciliationScheduler } from './services/payment-reconciliation.js';
+import { validateProductionDatabaseSafety } from './services/production-safety.js';
 
-const app = express();
+try {
+  if (config.runMigrationsOnStartup) await applyDatabaseMigrations();
+  else await assertDatabaseMigrationsCurrent();
+  await validateProductionDatabaseSafety();
+} catch (error) {
+  console.error('Não foi possível validar ou aplicar as migrações do banco.', error);
+  await pool.end();
+  process.exit(1);
+}
 
-app.disable('x-powered-by');
-app.set('trust proxy', 1);
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || config.clientUrls.includes(origin)) return callback(null, true);
-    return callback(new Error('Origem não autorizada pelo CORS.'));
-  },
-  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: false,
-  optionsSuccessStatus: 204
-}));
-app.use(rateLimit({ windowMs: 60_000, max: 180, keyPrefix: 'api' }));
-app.use(express.json({ limit: '1mb' }));
-app.use(requireJson);
-app.use(securityHeaders);
-
-app.get('/api/health', async (_req, res, next) => {
-  try {
-    await testDatabaseConnection();
-    res.json({ status: 'ok', database: 'ok' });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, max: 30, keyPrefix: 'auth' }), authRoutes);
-app.use('/api/categories', categoryRoutes);
-app.use('/api/messages', messageRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/plans', planRoutes);
-app.use('/api/payouts', payoutRoutes);
-app.use('/api/profile', profileRoutes);
-app.use('/api/services', serviceRoutes);
-app.use('/api/support', supportRoutes);
-app.use('/api/requests', requestRoutes);
-app.use('/api/reviews', reviewRoutes);
-app.use('/api/security', securityRoutes);
-app.use('/api/verification', verificationRoutes);
-app.use('/api/admin', adminRoutes);
-
-app.use((req, res) => {
-  res.status(404).json({ message: `Rota não encontrada: ${req.method} ${req.originalUrl}` });
-});
-
-app.use((error, _req, res, _next) => {
-  console.error(error);
-  if (error?.message === 'Origem não autorizada pelo CORS.') {
-    return res.status(403).json({ message: error.message });
-  }
-  if (error?.type === 'entity.too.large') {
-    return res.status(413).json({ message: 'Payload muito grande.' });
-  }
-  return res.status(500).json({ message: 'Erro interno do servidor.' });
-});
-
+const app = createApp();
 const server = app.listen(config.port, () => {
   console.log(`API rodando na porta ${config.port}`);
+  startPaymentReconciliationScheduler();
 });
 
 server.on('error', (error) => {
@@ -88,3 +29,16 @@ server.on('error', (error) => {
   console.error(error);
   process.exit(1);
 });
+
+async function shutdown(signal) {
+  console.log(`${signal} recebido. Encerrando API com segurança.`);
+  stopPaymentReconciliationScheduler();
+  server.close(async () => {
+    await pool.end();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));

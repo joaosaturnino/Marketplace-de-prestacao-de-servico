@@ -1,14 +1,30 @@
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://172.16.0.81:3333/api';
+import { Platform } from 'react-native';
+import { createRequestId, messageWithRequestReference } from './requestId.mjs';
+
+const localHost = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+const API_URL = configuredApiUrl || (__DEV__ ? `http://${localHost}:3333/api` : '');
+
+if (!API_URL) {
+  throw new Error('EXPO_PUBLIC_API_URL deve apontar para uma API HTTPS em produção.');
+}
+
+if (!__DEV__ && !API_URL.startsWith('https://')) {
+  throw new Error('A API móvel deve usar HTTPS fora do modo de desenvolvimento.');
+}
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, details = null, requestId = '') {
     super(message);
     this.status = status;
+    this.details = details;
+    this.requestId = requestId;
   }
 }
 
 export async function api(path, token, options = {}) {
   const { body, headers, onUnauthorized, timeoutMs = 15000, ...fetchOptions } = options;
+  const requestId = headers?.['X-Request-Id'] || headers?.['x-request-id'] || createRequestId();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -22,15 +38,16 @@ export async function api(path, token, options = {}) {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'X-Request-Id': requestId,
         ...headers
       },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
   } catch (error) {
     if (error?.name === 'AbortError') {
-      throw new ApiError('Tempo de conexao com a API esgotado.', 0);
+      throw new ApiError('Tempo de conexão com a API esgotado.', 0, null, requestId);
     }
-    throw new ApiError('Nao foi possivel conectar com a API.', 0);
+    throw new ApiError('Não foi possível conectar com a API.', 0, null, requestId);
   } finally {
     clearTimeout(timeout);
   }
@@ -41,11 +58,12 @@ export async function api(path, token, options = {}) {
     : contentType.includes('application/json')
       ? await response.json().catch(() => null)
       : await response.text().catch(() => null);
+  const responseRequestId = response.headers.get('x-request-id') || (typeof data === 'object' ? data?.requestId : '') || requestId;
 
   if (!response.ok) {
     if (response.status === 401) onUnauthorized?.();
     const message = typeof data === 'object' ? data?.message : data;
-    throw new ApiError(message || 'Erro na requisicao.', response.status);
+    throw new ApiError(messageWithRequestReference(message, response.status, responseRequestId), response.status, typeof data === 'object' ? data : null, responseRequestId);
   }
 
   return data;

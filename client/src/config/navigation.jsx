@@ -1,20 +1,28 @@
 import {
+  Activity,
   Banknote,
   Bell,
   BriefcaseBusiness,
+  Images,
+  CalendarClock,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   ClipboardList,
   CreditCard,
   Download,
   LayoutDashboard,
   LockKeyhole,
+  MapPin,
   ReceiptText,
   MessageSquareText,
   Send,
   Search,
+  Scale,
   ShieldCheck,
+  Settings2,
   Sparkles,
+  Percent,
   Star,
   Tags,
   UserCog,
@@ -43,7 +51,10 @@ export const navItems = {
     { id: 'routine', label: 'Minha rotina', icon: CheckCircle2 },
     { id: 'budget', label: 'Orçamento', icon: WalletCards },
     { id: 'agenda', label: 'Agenda', icon: CalendarDays },
+    { id: 'service-center', label: 'Central de atendimentos', icon: CalendarRange },
+    { id: 'addresses', label: 'Meus endereços', icon: MapPin },
     { id: 'services', label: 'Buscar serviços', icon: Search },
+    { id: 'providers', label: 'Profissionais', icon: UsersRound },
     { id: 'requests', label: 'Minhas solicitações', icon: ClipboardList },
     { id: 'payments', label: 'Pagamentos', icon: CreditCard },
     { id: 'boletos', label: 'Boletos', icon: ReceiptText },
@@ -60,6 +71,7 @@ export const navItems = {
     { id: 'pricing', label: 'Precificação', icon: Banknote },
     { id: 'clients', label: 'Clientes', icon: UsersRound },
     { id: 'services', label: 'Meus serviços', icon: BriefcaseBusiness },
+    { id: 'portfolio', label: 'Meu portfólio', icon: Images },
     { id: 'requests', label: 'Solicitações', icon: ClipboardList },
     { id: 'finance', label: 'Financeiro', icon: WalletCards },
     { id: 'boletos', label: 'Boletos', icon: ReceiptText },
@@ -68,15 +80,19 @@ export const navItems = {
     { id: 'verification', label: 'Verificação', icon: Send },
     { id: 'reviews', label: 'Avaliações', icon: Star },
     { id: 'agenda', label: 'Agenda', icon: CalendarDays },
+    { id: 'service-center', label: 'Central de atendimentos', icon: CalendarRange },
+    { id: 'availability', label: 'Disponibilidade', icon: CalendarClock },
     { id: 'security', label: 'Segurança', icon: LockKeyhole },
     { id: 'profile', label: 'Meu perfil', icon: UserCog }
   ],
   ADMIN: [
     { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+    { id: 'health', label: 'Saúde do sistema', icon: Activity },
     { id: 'alerts', label: 'Alertas', icon: Bell },
     { id: 'notifications', label: 'Notificações', icon: Bell },
     { id: 'support', label: 'Suporte', icon: MessageSquareText },
     { id: 'simulator', label: 'Simulador', icon: Sparkles },
+    { id: 'promotions', label: 'Cupons e campanhas', icon: Percent },
     { id: 'reports', label: 'Relatórios', icon: Download },
     { id: 'audit', label: 'Auditoria', icon: ShieldCheck },
     { id: 'finance', label: 'Financeiro', icon: WalletCards },
@@ -85,10 +101,35 @@ export const navItems = {
     { id: 'plans', label: 'Planos', icon: ShieldCheck },
     { id: 'users', label: 'Usuários', icon: UsersRound },
     { id: 'categories', label: 'Categorias', icon: Tags },
+    { id: 'settings', label: 'Configurações', icon: Settings2 },
     { id: 'operations', label: 'Operação', icon: ClipboardList },
+    { id: 'service-center', label: 'Mediação', icon: Scale },
     { id: 'verifications', label: 'Verificações', icon: Send },
     { id: 'security', label: 'Segurança', icon: LockKeyhole },
     { id: 'profile', label: 'Meu perfil', icon: UserCog }
+  ]
+};
+
+export const navGroups = {
+  CLIENTE: [
+    { label: 'Principal', icon: LayoutDashboard, items: ['overview', 'alerts', 'notifications', 'support'] },
+    { label: 'Contratações', icon: Search, items: ['services', 'providers', 'requests', 'agenda', 'service-center', 'addresses'] },
+    { label: 'Organização', icon: WalletCards, items: ['routine', 'budget', 'payments', 'boletos', 'plans'] },
+    { label: 'Conta', icon: LockKeyhole, items: ['security', 'profile'] }
+  ],
+  PRESTADOR: [
+    { label: 'Principal', icon: LayoutDashboard, items: ['overview', 'alerts', 'notifications', 'support'] },
+    { label: 'Operação', icon: BriefcaseBusiness, items: ['services', 'portfolio', 'requests', 'agenda', 'service-center', 'availability', 'clients', 'reviews'] },
+    { label: 'Crescimento', icon: Sparkles, items: ['goals', 'pricing'] },
+    { label: 'Financeiro', icon: WalletCards, items: ['finance', 'boletos', 'payouts', 'plans'] },
+    { label: 'Conta', icon: LockKeyhole, items: ['verification', 'security', 'profile'] }
+  ],
+  ADMIN: [
+    { label: 'Monitoramento', icon: LayoutDashboard, items: ['overview', 'health', 'alerts', 'notifications', 'audit'] },
+    { label: 'Atendimento', icon: MessageSquareText, items: ['operations', 'service-center', 'support', 'verifications'] },
+    { label: 'Gestão', icon: WalletCards, items: ['finance', 'boletos', 'withdrawals', 'plans'] },
+    { label: 'Administração', icon: UserCog, items: ['users', 'categories', 'promotions', 'settings', 'reports', 'simulator'] },
+    { label: 'Conta', icon: LockKeyhole, items: ['security', 'profile'] }
   ]
 };
 
@@ -110,7 +151,10 @@ export const columnLabels = {
   payment_status: 'Pagamento',
   payment_method: 'Método',
   total_amount: 'Valor',
+  subtotal_amount: 'Subtotal',
+  discount_amount: 'Desconto',
   platform_fee: 'Taxa',
+  service_fee_rate: 'Percentual da taxa',
   provider_amount: 'Repasse',
   monthly_price: 'Mensalidade',
   commission_rate: 'Taxa',

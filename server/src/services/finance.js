@@ -96,6 +96,44 @@ export async function applySystemPayment(connection, request) {
   );
 }
 
+export async function settleRequestPayment(connection, {
+  requestId,
+  provider,
+  externalId = null,
+  externalStatus = 'paid',
+  providerPayload = null
+}) {
+  const [rows] = await connection.execute(
+    `SELECT sr.id, sr.provider_id, sr.total_amount, sr.platform_fee, sr.provider_amount,
+      p.status AS payment_status, p.provider AS payment_provider
+    FROM service_requests sr
+    JOIN payments p ON p.request_id = sr.id
+    WHERE sr.id = ?
+    LIMIT 1 FOR UPDATE`,
+    [requestId]
+  );
+  const request = rows[0];
+  if (!request) return { found: false, settled: false };
+  if (provider && request.payment_provider !== provider) {
+    throw new Error('O provedor do webhook não corresponde ao pagamento registrado.');
+  }
+  if (request.payment_status === 'ESTORNADO') {
+    return { found: true, settled: false, reason: 'refunded' };
+  }
+
+  await connection.execute(
+    `UPDATE payments
+    SET external_id = COALESCE(?, external_id), external_status = ?,
+      provider_payload = COALESCE(?, provider_payload),
+      status = 'PAGO', paid_at = COALESCE(paid_at, NOW())
+    WHERE request_id = ?`,
+    [externalId, externalStatus, providerPayload ? JSON.stringify(providerPayload) : null, requestId]
+  );
+
+  if (request.payment_status !== 'PAGO') await applySystemPayment(connection, request);
+  return { found: true, settled: request.payment_status !== 'PAGO', request };
+}
+
 export async function releaseProviderPayout(connection, request) {
   if (request.payment_status !== 'PAGO' || request.payment_method === 'DINHEIRO') {
     return false;

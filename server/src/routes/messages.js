@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
+import { createNotification } from '../services/notifications.js';
 
 const router = Router();
 
@@ -97,6 +98,15 @@ router.post('/:requestId', authenticate, async (req, res, next) => {
       WHERE m.id = ?`,
       [result.insertId]
     );
+
+    const recipients = [request.client_id, request.provider_id].filter((id) => Number(id) !== Number(req.user.id));
+    await Promise.all(recipients.map((userId) => createNotification({
+      userId,
+      title: 'Nova mensagem no atendimento',
+      message: `${req.user.name} enviou uma mensagem sobre a solicitação #${request.id}.`,
+      type: 'INFO',
+      actionView: 'requests'
+    })));
 
     return res.status(201).json(rows[0]);
   } catch (error) {

@@ -2,6 +2,16 @@
 
 O sistema possui três perfis principais. Cada perfil recebe telas e permissões específicas.
 
+## Central de atendimentos
+
+Todos os perfis possuem uma central operacional específica. Clientes e prestadores podem propor reagendamentos, responder a horários sugeridos e abrir contestações. Administradores acompanham os casos, colocam contestações em análise e registram a decisão final. A agenda impede horários fora da disponibilidade configurada e conflitos entre atendimentos do mesmo prestador.
+
+## Segurança e presença profissional
+
+- Todos os perfis podem ativar autenticação em duas etapas por aplicativo autenticador.
+- Clientes possuem um diretório de profissionais e favoritos sincronizados com a conta.
+- Prestadores publicam um portfólio exibido no perfil público, junto de serviços, avaliações e disponibilidade.
+
 ## Cliente
 
 O cliente usa o sistema para encontrar, contratar e acompanhar serviços.
@@ -14,6 +24,7 @@ Funcionalidades principais:
 - rotina/checklist pessoal;
 - orçamento e controle de gastos;
 - agenda de atendimentos;
+- endereços de atendimento, com definição do local principal;
 - busca de serviços;
 - favoritos e filtros;
 - solicitações;
@@ -44,8 +55,10 @@ Funcionalidades principais:
 - precificação;
 - carteira de clientes;
 - cadastro e edição de serviços;
+- consulta transparente da taxa administrativa e do repasse registrado em cada contratação;
 - solicitações recebidas;
 - agenda;
+- disponibilidade semanal por dia e horário;
 - financeiro;
 - boletos;
 - conta de saque;
@@ -66,6 +79,8 @@ Fluxo básico:
 
 O administrador gerencia a plataforma como um todo.
 
+Ele pode definir uma taxa padrão para cada prestador e, quando necessário, uma taxa específica para cada serviço cadastrado. A prioridade aplicada às novas contratações é: taxa do serviço, taxa do prestador, comissão do plano e, por último, o padrão de 12%. Alterações futuras não modificam pedidos já calculados.
+
 Funcionalidades principais:
 
 - visão geral do sistema;
@@ -80,6 +95,7 @@ Funcionalidades principais:
 - planos;
 - usuários;
 - categorias;
+- configurações operacionais da plataforma;
 - operação;
 - perfil.
 
@@ -129,7 +145,9 @@ PAGO
 RECUSADO
 ```
 
-## Contas de teste
+## Contas de teste locais
+
+Estas contas só existem quando `database/seed-demo.sql` é importado deliberadamente em desenvolvimento. Elas são bloqueadas pela verificação de segurança em produção.
 
 ```txt
 admin@servicos.local / admin123

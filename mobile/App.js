@@ -2,81 +2,54 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Modal,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StatusBar,
-  StyleSheet,
   Text,
-  TextInput,
   View
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { api } from './src/api';
-import { bottomNav, menuGroups, nav, roles, routeDetails, routeIcons, startView } from './src/navigation';
+import { bottomNav, nav, roles, startView } from './src/navigation';
+import { loadResourceGroup, partialLoadMessage } from './src/resources';
+import { clearStoredSession, loadStoredSession, saveStoredSession } from './src/session';
+import { listenForNotificationActions, registerForPushNotifications } from './src/push';
+import { ServiceRequestModal } from './src/components/ServiceRequestModal';
+import { Badge, Button, Card, Chip, Empty, Field, Info, Metric, MobileMessage, MobileUiProvider, RouteIcon, Stat, Title } from './src/components/ui';
+import { AdminUsersScreen } from './src/features/admin/AdminUsersScreen';
+import { AdminPlansScreen } from './src/features/admin/AdminPlansScreen';
+import { AdminFinanceScreen } from './src/features/admin/AdminFinanceScreen';
+import { AdminWithdrawalsScreen } from './src/features/admin/AdminWithdrawalsScreen';
+import { AdminReportsScreen } from './src/features/admin/AdminReportsScreen';
+import { AdminAuditScreen } from './src/features/admin/AdminAuditScreen';
+import { AdminCategoriesScreen } from './src/features/admin/AdminCategoriesScreen';
+import { makeStyles, themeMap } from './src/theme';
+import { brl, labelStatus, payLabel, securityEventLabel, valueOr, when } from './src/formatters.mjs';
+import { LoginScreen } from './src/features/public/LoginScreen';
+import { BottomNavigation } from './src/components/BottomNavigation';
+import { MenuScreen } from './src/features/shared/MenuScreen';
+import { AlertsScreen } from './src/features/shared/AlertsScreen';
+import { NotificationsScreen } from './src/features/shared/NotificationsScreen';
+import { SupportScreen } from './src/features/shared/SupportScreen';
+import { ProfileScreen, SecurityScreen, VerificationScreen } from './src/features/account/AccountScreens';
+import { ClientAgendaScreen, ClientBudgetScreen, ClientOverviewScreen, ClientRoutineScreen } from './src/features/client/ClientInsightsScreens';
+import { ProviderClientsScreen, ProviderFinanceScreen, ProviderGoalsScreen, ProviderOverviewScreen, ProviderPricingScreen } from './src/features/provider/ProviderInsightsScreens';
+import { BoletosScreen, ClientServicesScreen, PaymentsScreen, PayoutsScreen, PlansScreen, ProviderAgendaScreen, ProviderServicesScreen, RequestsScreen, ReviewsScreen } from './src/features/shared/TransactionalScreens';
 
-const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-
-const themeMap = {
-  light: {
-    bg: '#f3f6f8', surface: '#ffffff', raised: '#ffffff', mutedSurface: '#eef3f6', border: '#d9e1e8', text: '#18212f', muted: '#667587', primary: '#0f766e', primarySoft: '#d8f3ee', danger: '#b42318', success: '#10743f', warning: '#a16207'
-  },
-  dark: {
-    bg: '#0e1117', surface: '#151a23', raised: '#1b2230', mutedSurface: '#202938', border: '#2c3747', text: '#e8edf3', muted: '#a7b2c1', primary: '#2dd4bf', primarySoft: '#143b3a', danger: '#f97066', success: '#4ade80', warning: '#f7c948'
-  }
+const demoAccounts = {
+  client: { email: process.env.EXPO_PUBLIC_DEMO_CLIENT_EMAIL || '', password: process.env.EXPO_PUBLIC_DEMO_CLIENT_PASSWORD || '' },
+  provider: { email: process.env.EXPO_PUBLIC_DEMO_PROVIDER_EMAIL || '', password: process.env.EXPO_PUBLIC_DEMO_PROVIDER_PASSWORD || '' },
+  admin: { email: process.env.EXPO_PUBLIC_DEMO_ADMIN_EMAIL || '', password: process.env.EXPO_PUBLIC_DEMO_ADMIN_PASSWORD || '' }
 };
+const demoAccessEnabled = __DEV__ && process.env.EXPO_PUBLIC_ENABLE_DEMO_ACCESS === 'true'
+  && Object.values(demoAccounts).every((account) => account.email && account.password);
+const newIdempotencyKey = () => `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const weekDays = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const initialAvailability = weekDays.map((_, weekday) => ({ weekday, startTime: '08:00', endTime: '18:00', isActive: weekday > 0 && weekday < 6 }));
 
-function brl(value) {
-  return money.format(Number(value || 0));
-}
-
-function when(value) {
-  if (!value) return 'Não informado';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-}
-
-function labelStatus(value) {
-  return {
-    SOLICITADO: 'Solicitado', ACEITO: 'Aceito', EM_ANDAMENTO: 'Em andamento', CONCLUIDO: 'Concluído', CANCELADO: 'Cancelado',
-    PENDENTE: 'Pendente', PAGO: 'Pago', ESTORNADO: 'Estornado', ATIVO: 'Ativo', PAUSADO: 'Pausado', PROCESSANDO: 'Processando', APROVADO: 'Aprovado', RECUSADO: 'Recusado',
-    ABERTO: 'Aberto', EM_ANALISE: 'Em análise', RESPONDIDO: 'Respondido', FECHADO: 'Fechado'
-  }[value] || value || 'Não informado';
-}
-
-function securityEventLabel(value) {
-  return {
-    AUTH_REGISTER: 'Cadastro realizado',
-    AUTH_REGISTER_DUPLICATE_EMAIL: 'Cadastro duplicado',
-    AUTH_LOGIN_SUCCESS: 'Login realizado',
-    AUTH_LOGIN_FAILED: 'Login inválido',
-    AUTH_LOGIN_UNKNOWN_EMAIL: 'Email desconhecido',
-    AUTH_LOGIN_LOCKED: 'Conta bloqueada',
-    AUTH_LOGIN_LOCKED_BY_FAILURES: 'Bloqueio por tentativas',
-    AUTH_LOGIN_BLOCKED_USER: 'Usuário bloqueado',
-    PROFILE_UPDATED: 'Perfil atualizado',
-    SECURITY_PASSWORD_CHANGE_FAILED: 'Falha ao trocar senha',
-    SECURITY_PASSWORD_CHANGED: 'Senha alterada',
-    SECURITY_SESSION_REVOKED: 'Sessão encerrada',
-    SECURITY_OTHER_SESSIONS_REVOKED: 'Outras sessões encerradas',
-    ADMIN_USER_STATUS_CHANGED: 'Status de usuário alterado',
-    ADMIN_PROVIDER_VERIFICATION_CHANGED: 'Verificação alterada',
-    ADMIN_WITHDRAWAL_STATUS_CHANGED: 'Saque alterado',
-    ADMIN_PLAN_BILLING_STATUS_CHANGED: 'Boleto alterado',
-    ADMIN_PLAN_BILLING_RULES_CHANGED: 'Regra de boleto alterada'
-  }[value] || value || 'Evento';
-}
-
-function payLabel(value) {
-  return { PIX: 'PIX', BOLETO: 'Boleto', CARTAO_CREDITO: 'Crédito', CARTAO_DEBITO: 'Débito', DINHEIRO: 'Dinheiro' }[value] || value || 'Não informado';
-}
-
-function valueOr(value, fallback = 'Não informado') {
-  return value === null || value === undefined || value === '' ? fallback : String(value);
-}
 
 export default function App() {
   const [theme, setTheme] = useState('light');
@@ -84,13 +57,15 @@ export default function App() {
   const s = useMemo(() => makeStyles(c), [c]);
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [view, setView] = useState('services');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [data, setData] = useState({});
   const [authMode, setAuthMode] = useState('login');
   const [authRole, setAuthRole] = useState('CLIENTE');
-  const [auth, setAuth] = useState({ name: '', email: 'cliente@servicos.local', password: 'cliente123', phone: '', city: '', state: '', address: '', document: '', bio: '' });
+  const [auth, setAuth] = useState({ name: '', email: '', password: '', twoFactorCode: '', phone: '', city: '', state: '', address: '', document: '', bio: '' });
+  const [twoFactorRequired, setTwoFactorRequired] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -100,11 +75,14 @@ export default function App() {
   const [clientAgendaFilter, setClientAgendaFilter] = useState('PROXIMOS');
   const [providerClientFilter, setProviderClientFilter] = useState('TODOS');
   const [selected, setSelected] = useState(null);
-  const [requestForm, setRequestForm] = useState({ scheduledAt: '', address: '', notes: '', paymentMethod: 'PIX', cardNumber: '', cardHolderName: '', cardExpiry: '', cardCvv: '' });
+  const [requestForm, setRequestForm] = useState({ scheduledAt: '', address: '', notes: '', couponCode: '', paymentMethod: 'PIX', idempotencyKey: newIdempotencyKey() });
+  const [couponPreview, setCouponPreview] = useState(null);
   const [serviceForm, setServiceForm] = useState({ categoryId: '', title: '', description: '', price: '', durationMinutes: '60' });
   const [profile, setProfile] = useState({ name: '', email: '', phone: '', city: '', state: '', address: '', document: '', bio: '' });
   const [security, setSecurity] = useState({ me: null, admin: null });
   const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [twoFactorSetup, setTwoFactorSetup] = useState(null);
+  const [twoFactorForm, setTwoFactorForm] = useState({ code: '', password: '' });
   const [verificationForm, setVerificationForm] = useState({ documentType: 'CPF', documentNumber: '', documentUrl: '', notes: '', reviewNote: '' });
   const [payout, setPayout] = useState({ payoutMethod: 'PIX', pixKey: '', bankName: '', agency: '', accountNumber: '', accountType: 'CORRENTE', holderName: '', document: '' });
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -112,6 +90,34 @@ export default function App() {
   const [supportMessages, setSupportMessages] = useState([]);
   const [supportForm, setSupportForm] = useState({ subject: '', category: 'OUTRO', priority: 'MEDIA', message: '' });
   const [supportReply, setSupportReply] = useState('');
+  const [addressForm, setAddressForm] = useState({ label: '', address: '', city: '', state: '', zipCode: '', isDefault: false });
+  const [availability, setAvailability] = useState(initialAvailability);
+  const [platformSettings, setPlatformSettings] = useState({ allow_new_registrations: 'true', maintenance_notice: '', support_email: '', service_sla_hours: '24', payment_provider: 'DEMO', email_provider: 'DISABLED', push_provider: 'DISABLED' });
+  const [operationForm, setOperationForm] = useState({ requestId: null, mode: '', scheduledAt: '', reason: '', category: 'QUALIDADE', description: '', resolution: '' });
+  const [providerDetail, setProviderDetail] = useState(null);
+  const [portfolioForm, setPortfolioForm] = useState({ title: '', description: '', imageUrl: '', projectUrl: '' });
+  const [providerFeeDrafts, setProviderFeeDrafts] = useState({});
+  const [serviceFeeDrafts, setServiceFeeDrafts] = useState({});
+  const [deleteAccountPassword, setDeleteAccountPassword] = useState('');
+  const [promotionForm, setPromotionForm] = useState({ code: '', description: '', discountType: 'PERCENTUAL', discountValue: '', minimumOrderValue: '0', maximumDiscount: '', usageLimit: '', perUserLimit: '1', startsAt: '', endsAt: '', isActive: true });
+
+  useEffect(() => {
+    let active = true;
+
+    loadStoredSession()
+      .then((session) => {
+        if (!active || !session) return;
+        setToken(session.token);
+        setUser(session.user);
+      })
+      .finally(() => {
+        if (active) setSessionReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user || !token) return;
@@ -122,10 +128,38 @@ export default function App() {
     if (user && token) loadData();
   }, [user, token, view]);
 
+  useEffect(() => {
+    const subscription = listenForNotificationActions((targetView) => setView(targetView));
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!user || !token) return undefined;
+    let active = true;
+
+    registerForPushNotifications()
+      .then((device) => {
+        if (!active || !device) return null;
+        return api('/notifications/devices', token, { method: 'POST', body: device });
+      })
+      .catch(() => null);
+
+    return () => {
+      active = false;
+    };
+  }, [user, token]);
+
   function logout() {
+    clearStoredSession().catch(() => {});
     setUser(null);
     setToken(null);
     setData({});
+  }
+
+  async function saveAuthenticatedSession(session) {
+    await saveStoredSession(session);
+    setToken(session.token);
+    setUser(session.user);
   }
 
   const signed = (path, options = {}) => api(path, token, { ...options, onUnauthorized: logout });
@@ -136,18 +170,79 @@ export default function App() {
 
   async function loadData() {
     setLoading(true);
+    setMessage('');
     try {
+      let resources = [];
       if (user.role === 'CLIENTE') {
-        const [categories, services, requests, plans, supportTickets, notifications] = await Promise.all([signed('/categories'), signed('/services'), signed('/requests/mine'), signed('/plans/mine'), signed('/support/tickets'), signed('/notifications')]);
-        setData({ categories, services, requests, plans, supportTickets, notifications });
+        resources = [
+          ['categories', 'categorias', '/categories'],
+          ['services', 'serviços', '/services'],
+          ['requests', 'solicitações', '/requests/mine'],
+          ['plans', 'planos', '/plans/mine'],
+          ['supportTickets', 'suporte', '/support/tickets'],
+          ['notifications', 'notificações', '/notifications'],
+          ['notificationPreferences', 'preferências de notificação', '/notifications/preferences'],
+          ['addresses', 'endereços', '/workspace/addresses'],
+          ['providers', 'profissionais', '/providers'],
+          ['favoriteProviders', 'favoritos', '/providers/favorites/mine'],
+          ['operationsCenter', 'central de atendimentos', '/operations/center']
+        ];
       } else if (user.role === 'PRESTADOR') {
-        const [categories, services, requests, reviews, plans, payouts, supportTickets, notifications, verifications] = await Promise.all([signed('/categories'), signed('/services/mine'), signed('/requests/mine'), signed('/reviews/mine'), signed('/plans/mine'), signed('/payouts/account'), signed('/support/tickets'), signed('/notifications'), signed('/verification/mine')]);
-        setData({ categories, services, requests, reviews, plans, payouts, supportTickets, notifications, verifications });
-        const account = payouts.account || {};
-        setPayout({ payoutMethod: account.payout_method || 'PIX', pixKey: account.pix_key || '', bankName: account.bank_name || '', agency: account.agency || '', accountNumber: account.account_number || '', accountType: account.account_type || 'CORRENTE', holderName: account.holder_name || '', document: account.document || '' });
+        resources = [
+          ['categories', 'categorias', '/categories'],
+          ['services', 'serviços', '/services/mine'],
+          ['requests', 'solicitações', '/requests/mine'],
+          ['reviews', 'avaliações', '/reviews/mine'],
+          ['plans', 'planos', '/plans/mine'],
+          ['payouts', 'saques', '/payouts/account'],
+          ['supportTickets', 'suporte', '/support/tickets'],
+          ['notifications', 'notificações', '/notifications'],
+          ['notificationPreferences', 'preferências de notificação', '/notifications/preferences'],
+          ['verifications', 'verificações', '/verification/mine'],
+          ['availability', 'disponibilidade', '/workspace/availability'],
+          ['portfolio', 'portfólio', '/providers/portfolio/mine'],
+          ['operationsCenter', 'central de atendimentos', '/operations/center']
+        ];
       } else {
-        const [overview, requests, transactions, withdrawals, planSummary, planBilling, users, categories, supportTickets, notifications, verifications] = await Promise.all([signed('/admin/overview'), signed('/admin/requests'), signed('/admin/transactions'), signed('/admin/withdrawals'), signed('/plans/admin/summary'), signed('/admin/plan-billing'), signed('/admin/users'), signed('/categories'), signed('/support/tickets'), signed('/notifications'), signed('/verification/admin')]);
-        setData({ overview, requests, transactions, withdrawals, planSummary, planBilling, users, categories, supportTickets, notifications, verifications });
+        resources = [
+          ['overview', 'resumo', '/admin/overview'],
+          ['systemHealth', 'saúde do sistema', '/admin/system-health'],
+          ['promotions', 'cupons', '/promotions'],
+          ['requests', 'solicitações', '/admin/requests'],
+          ['transactions', 'transações', '/admin/transactions'],
+          ['withdrawals', 'saques', '/admin/withdrawals'],
+          ['planSummary', 'planos', '/plans/admin/summary'],
+          ['planBilling', 'cobranças', '/admin/plan-billing'],
+          ['users', 'usuários', '/admin/users'],
+          ['categories', 'categorias', '/categories'],
+          ['supportTickets', 'suporte', '/support/tickets'],
+          ['notifications', 'notificações', '/notifications'],
+          ['notificationPreferences', 'preferências de notificação', '/notifications/preferences'],
+          ['verifications', 'verificações', '/verification/admin'],
+          ['settings', 'configurações', '/workspace/settings'],
+          ['operationsCenter', 'central de atendimentos', '/operations/center']
+        ];
+      }
+
+      const result = await loadResourceGroup(resources.map(([key, label, path]) => ({ key, label, request: signed(path) })));
+      setData((current) => ({ ...current, ...result.data }));
+      if (result.failures.length) notice(partialLoadMessage(result.failures));
+
+      if (result.data.payouts) {
+        const account = result.data.payouts.account || {};
+        setPayout({ payoutMethod: account.payout_method || 'PIX', pixKey: account.pix_key || '', bankName: account.bank_name || '', agency: account.agency || '', accountNumber: account.account_number || '', accountType: account.account_type || 'CORRENTE', holderName: account.holder_name || '', document: account.document || '' });
+      }
+      if (result.data.availability) {
+        const byDay = new Map(result.data.availability.map((row) => [Number(row.weekday), row]));
+        setAvailability(initialAvailability.map((slot) => {
+          const saved = byDay.get(slot.weekday);
+          return saved ? { weekday: slot.weekday, startTime: String(saved.start_time).slice(0, 5), endTime: String(saved.end_time).slice(0, 5), isActive: Boolean(saved.is_active) } : slot;
+        }));
+      }
+      if (result.data.settings) setPlatformSettings((current) => ({ ...current, ...result.data.settings }));
+      if (result.data.users) {
+        setProviderFeeDrafts(Object.fromEntries(result.data.users.filter((item) => item.role === 'PRESTADOR').map((item) => [item.id, item.service_fee_rate === null || item.service_fee_rate === undefined ? '' : String(item.service_fee_rate)])));
+        setServiceFeeDrafts(Object.fromEntries(result.data.users.flatMap((item) => (item.services || []).map((service) => [service.id, service.service_fee_rate === null || service.service_fee_rate === undefined ? '' : String(service.service_fee_rate)]))));
       }
       if (view === 'profile') await loadProfile();
       if (view === 'security') await loadSecurity();
@@ -169,15 +264,116 @@ export default function App() {
     setSecurity({ me: { ...me, sessions }, admin });
   }
 
+  async function createAddress() {
+    try {
+      const result = await signed('/workspace/addresses', { method: 'POST', body: addressForm });
+      setAddressForm({ label: '', address: '', city: '', state: '', zipCode: '', isDefault: false });
+      notice(result.message);
+      await loadData();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function changeAddress(path, method) {
+    try {
+      const result = await signed(path, { method });
+      notice(result.message);
+      await loadData();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function saveAvailability() {
+    try {
+      const result = await signed('/workspace/availability', { method: 'PUT', body: { slots: availability } });
+      notice(result.message);
+      await loadData();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function savePlatformSettings() {
+    try {
+      const result = await signed('/workspace/settings', { method: 'PUT', body: platformSettings });
+      notice(result.message);
+      await loadData();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function runOperation(path, method, body) {
+    try {
+      const result = await signed(path, { method, body });
+      notice(result.message);
+      setOperationForm({ requestId: null, mode: '', scheduledAt: '', reason: '', category: 'QUALIDADE', description: '', resolution: '' });
+      await loadData();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function openProvider(providerId) {
+    try { setProviderDetail(await signed(`/providers/${providerId}`)); }
+    catch (error) { notice(error.message); }
+  }
+
+  async function toggleFavoriteProvider(providerId) {
+    const favorite = (data.favoriteProviders || []).map(Number).includes(Number(providerId));
+    try {
+      const result = await signed(`/providers/favorites/${providerId}`, { method: favorite ? 'DELETE' : 'POST' });
+      notice(result.message);
+      await loadData();
+    } catch (error) { notice(error.message); }
+  }
+
+  async function savePortfolioItem() {
+    try {
+      const result = await signed('/providers/portfolio', { method: 'POST', body: portfolioForm });
+      setPortfolioForm({ title: '', description: '', imageUrl: '', projectUrl: '' });
+      notice(result.message);
+      await loadData();
+    } catch (error) { notice(error.message); }
+  }
+
+  async function removePortfolioItem(id) {
+    try {
+      const result = await signed(`/providers/portfolio/${id}`, { method: 'DELETE' });
+      notice(result.message);
+      await loadData();
+    } catch (error) { notice(error.message); }
+  }
+
   async function login() {
     setLoading(true);
     setMessage('');
     try {
-      const body = authMode === 'login' ? { email: auth.email, password: auth.password } : { ...auth, role: authRole };
+      const body = authMode === 'login' ? { email: auth.email, password: auth.password, twoFactorCode: auth.twoFactorCode } : { ...auth, role: authRole };
       const session = await api(`/auth/${authMode === 'login' ? 'login' : 'register'}`, null, { method: 'POST', body });
-      setToken(session.token);
-      setUser(session.user);
+      await saveAuthenticatedSession(session);
       setData({});
+    } catch (error) {
+      if (error.status === 428 || error.details?.requiresTwoFactor) setTwoFactorRequired(true);
+      notice(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function requestPasswordReset() {
+    if (!auth.email.trim()) return notice('Informe seu email para receber as instruções.');
+    setLoading(true);
+    try {
+      const result = await api('/auth/forgot-password', null, {
+        method: 'POST',
+        body: { email: auth.email.trim() }
+      });
+      notice(result.resetToken && demoAccessEnabled
+        ? `Token de recuperação para desenvolvimento: ${result.resetToken}`
+        : 'Se houver uma conta para esse email, enviaremos as instruções. Confira sua caixa de entrada.');
     } catch (error) {
       notice(error.message);
     } finally {
@@ -188,14 +384,32 @@ export default function App() {
   async function createRequest() {
     if (!selected) return;
     try {
-      const result = await signed('/requests', { method: 'POST', body: { serviceId: selected.id, scheduledAt: requestForm.scheduledAt, address: requestForm.address, notes: requestForm.notes, paymentMethod: requestForm.paymentMethod, card: { number: requestForm.cardNumber, holderName: requestForm.cardHolderName, expiry: requestForm.cardExpiry, cvv: requestForm.cardCvv } } });
+      const result = await signed('/requests', { method: 'POST', headers: { 'Idempotency-Key': requestForm.idempotencyKey }, body: { serviceId: selected.id, scheduledAt: requestForm.scheduledAt, address: requestForm.address, notes: requestForm.notes, couponCode: requestForm.couponCode, paymentMethod: requestForm.paymentMethod } });
       setSelected(null);
-      setRequestForm({ scheduledAt: '', address: '', notes: '', paymentMethod: 'PIX', cardNumber: '', cardHolderName: '', cardExpiry: '', cardCvv: '' });
+      setRequestForm({ scheduledAt: '', address: '', notes: '', couponCode: '', paymentMethod: 'PIX', idempotencyKey: newIdempotencyKey() });
+      setCouponPreview(null);
       notice(result.message);
       await loadData();
-      if (result.payment?.method === 'PIX') Alert.alert('PIX gerado', result.payment.pix_qr_payload || result.payment.pix_code || 'Pagamento PIX pendente.');
-      if (result.payment?.method === 'BOLETO') Alert.alert('Boleto gerado', result.payment.digitable_line || result.payment.boleto_code || 'Boleto pendente.');
+      if (result.payment?.checkout_url) {
+        const supported = await Linking.canOpenURL(result.payment.checkout_url);
+        if (supported) await Linking.openURL(result.payment.checkout_url);
+        else Alert.alert('Pagamento', 'Não foi possível abrir o checkout seguro neste dispositivo.');
+      }
+      if (result.payment?.method === 'PIX' && Number(result.payment?.amount || 0) > 0) Alert.alert('PIX gerado', result.payment.pix_qr_payload || result.payment.pix_code || 'Pagamento PIX pendente.');
+      if (result.payment?.method === 'BOLETO' && Number(result.payment?.amount || 0) > 0) Alert.alert('Boleto gerado', result.payment.digitable_line || result.payment.boleto_code || 'Boleto pendente.');
     } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function validateMobileCoupon() {
+    if (!selected || !requestForm.couponCode.trim()) return notice('Informe um código de cupom.');
+    try {
+      const result = await signed('/promotions/validate', { method: 'POST', body: { code: requestForm.couponCode, subtotal: selected.price } });
+      setCouponPreview(result);
+      notice('Cupom aplicado com sucesso.');
+    } catch (error) {
+      setCouponPreview(null);
       notice(error.message);
     }
   }
@@ -266,12 +480,50 @@ export default function App() {
   async function saveProfile() {
     try {
       const result = await signed('/profile', { method: 'PATCH', body: profile });
-      setToken(result.token);
-      setUser(result.user);
+      await saveAuthenticatedSession(result);
       notice(result.message);
     } catch (error) {
       notice(error.message);
     }
+  }
+
+  async function exportAccountData() {
+    try {
+      const result = await signed('/profile/export');
+      await Share.share({
+        title: 'Meus dados do Pra Já',
+        message: JSON.stringify(result, null, 2)
+      });
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  function confirmAccountDeletion() {
+    if (!deleteAccountPassword) {
+      notice('Confirme sua senha para excluir a conta.');
+      return;
+    }
+    Alert.alert(
+      'Excluir conta',
+      'Seus dados pessoais serão anonimizados e todas as sessões serão encerradas. Esta ação não pode ser desfeita.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir conta',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signed('/profile', { method: 'DELETE', body: { password: deleteAccountPassword } });
+              setDeleteAccountPassword('');
+              logout();
+            } catch (error) {
+              notice(error.message);
+            }
+          }
+        }
+      ]
+    );
   }
 
   async function changePassword() {
@@ -288,8 +540,7 @@ export default function App() {
           newPassword: passwordForm.newPassword
         }
       });
-      setToken(result.token);
-      setUser(result.user);
+      await saveAuthenticatedSession(result);
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       notice(result.message);
       await loadSecurity();
@@ -308,12 +559,75 @@ export default function App() {
     }
   }
 
+  async function startTwoFactorSetup() {
+    try {
+      const result = await signed('/security/two-factor/setup', { method: 'POST' });
+      setTwoFactorSetup(result);
+      notice(result.message);
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function enableTwoFactor() {
+    try {
+      const result = await signed('/security/two-factor/enable', { method: 'POST', body: { code: twoFactorForm.code } });
+      setTwoFactorSetup(null);
+      setTwoFactorForm({ code: '', password: '' });
+      notice(result.message);
+      await loadSecurity();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function disableTwoFactor() {
+    try {
+      const result = await signed('/security/two-factor', { method: 'DELETE', body: twoFactorForm });
+      setTwoFactorForm({ code: '', password: '' });
+      notice(result.message);
+      await loadSecurity();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
   async function markNotification(item) {
     try {
       await signed(`/notifications/${item.id}/read`, { method: 'PATCH' });
       if (item.action_view) setView(item.action_view);
       await loadData();
     } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function markAllNotifications() {
+    try {
+      const result = await signed('/notifications/read-all', { method: 'PATCH' });
+      notice(result.message);
+      await loadData();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
+  async function updateNotificationPreference(field, value) {
+    const current = data.notificationPreferences || {
+      email_enabled: true,
+      push_enabled: true,
+      service_updates: true,
+      billing_updates: true,
+      marketing_enabled: false
+    };
+    const next = { ...current, [field]: value };
+    setData((stored) => ({ ...stored, notificationPreferences: next }));
+    try {
+      const result = await signed('/notifications/preferences', { method: 'PUT', body: next });
+      setData((stored) => ({ ...stored, notificationPreferences: result }));
+      notice(result.message);
+    } catch (error) {
+      setData((stored) => ({ ...stored, notificationPreferences: current }));
       notice(error.message);
     }
   }
@@ -420,257 +734,7 @@ export default function App() {
     }
   }
 
-  function Button({ children, onPress, variant = 'default', disabled, style }) {
-    return (
-      <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [s.button, s[`button_${variant}`], disabled && s.disabled, pressed && !disabled && s.pressed, style]}>
-        <Text style={[s.buttonText, s[`buttonText_${variant}`], disabled && s.disabledText]}>{children}</Text>
-      </Pressable>
-    );
-  }
 
-  function Field({ label, value, onChangeText, placeholder, multiline, keyboardType, secureTextEntry, autoCapitalize, autoCorrect, action }) {
-    return (
-      <View style={s.field}>
-        <View style={s.labelRow}>
-          <Text style={s.label}>{label}</Text>
-          {action && action}
-        </View>
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={c.muted}
-          multiline={multiline}
-          keyboardType={keyboardType}
-          secureTextEntry={secureTextEntry}
-          autoCapitalize={autoCapitalize}
-          autoCorrect={autoCorrect}
-          style={[s.input, multiline && s.textarea]}
-        />
-      </View>
-    );
-  }
-
-  function Card({ children, style }) {
-    return <View style={[s.card, style]}>{children}</View>;
-  }
-
-  function Badge({ children, tone = 'neutral' }) {
-    return <View style={[s.badge, s[`badge_${tone}`]]}><Text style={[s.badgeText, s[`badgeText_${tone}`]]}>{children}</Text></View>;
-  }
-
-  function Info({ label, value }) {
-    return <View style={s.info}><Text style={s.infoLabel}>{label}</Text><Text style={s.infoValue}>{value}</Text></View>;
-  }
-
-  function Title({ title, subtitle }) {
-    return <View style={s.titleBox}><Text style={s.title}>{title}</Text>{subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}</View>;
-  }
-
-  function Empty({ text }) {
-    return <Card><Text style={s.muted}>{text}</Text></Card>;
-  }
-
-  function Metric({ label, value, tone }) {
-    return <Card style={s.metric}><Text style={s.small}>{label}</Text><Text style={[s.metricValue, tone && s[`tone_${tone}`]]}>{value}</Text></Card>;
-  }
-
-  function Stat({ label, value, tone }) {
-    return <View style={s.stat}><Text style={s.small}>{label}</Text><Text style={[s.statValue, tone && s[`tone_${tone}`]]}>{value}</Text></View>;
-  }
-
-  function Message() {
-    if (!message) return null;
-    const isError = message.toLowerCase().includes('erro') || message.toLowerCase().includes('nao') || message.toLowerCase().includes('inv');
-    return <View style={[s.message, isError ? s.messageError : s.messageOk]}><Text style={[s.messageText, isError ? s.messageTextError : s.messageTextOk]}>{message}</Text></View>;
-  }
-
-  function Chip({ active, children, onPress }) {
-    return <Pressable onPress={onPress} style={[s.chip, active && s.chipActive]}><Text style={[s.chipText, active && s.chipTextActive]}>{children}</Text></Pressable>;
-  }
-
-  function RouteIcon({ route, active, large }) {
-    const type = routeIcons[route] || 'dashboard';
-    const color = active ? c.primary : c.muted;
-    const boxStyle = [large ? s.iconBoxLarge : s.iconBox, active && s.iconBoxActive];
-    const line = [s.iconLine, { backgroundColor: color }];
-    const outline = [s.iconOutline, { borderColor: color }];
-    const dot = [s.iconDot, { backgroundColor: color }];
-
-    if (type === 'dashboard') {
-      return <View style={boxStyle}><View style={s.iconGrid}>{[0, 1, 2, 3].map((item) => <View key={item} style={dot} />)}</View></View>;
-    }
-    if (type === 'search') {
-      return <View style={boxStyle}><View style={outline} /><View style={[s.iconHandle, { backgroundColor: color }]} /></View>;
-    }
-    if (type === 'list' || type === 'checklist' || type === 'report') {
-      return <View style={boxStyle}><View style={s.iconList}>{[0, 1, 2].map((item) => <View key={item} style={line} />)}</View></View>;
-    }
-    if (type === 'calendar') {
-      return <View style={boxStyle}><View style={[s.iconCalendar, { borderColor: color }]}><View style={[s.iconCalendarTop, { backgroundColor: color }]} /><View style={line} /><View style={line} /></View></View>;
-    }
-    if (type === 'receipt') {
-      return <View style={boxStyle}><View style={[s.iconReceipt, { borderColor: color }]}><View style={line} /><View style={line} /><View style={line} /></View></View>;
-    }
-    if (type === 'wallet' || type === 'cash' || type === 'card') {
-      return <View style={boxStyle}><View style={[s.iconWallet, { borderColor: color }]}><View style={[s.iconWalletDot, { backgroundColor: color }]} /></View></View>;
-    }
-    if (type === 'menu') {
-      return <View style={boxStyle}><View style={s.iconList}>{[0, 1, 2].map((item) => <View key={item} style={line} />)}</View></View>;
-    }
-    if (type === 'alert') {
-      return <View style={boxStyle}><View style={[s.iconAlert, { borderColor: color }]}><View style={[s.iconAlertDot, { backgroundColor: color }]} /></View></View>;
-    }
-    if (type === 'chat') {
-      return <View style={boxStyle}><View style={[s.iconChat, { borderColor: color }]}><View style={[s.iconChatLine, { backgroundColor: color }]} /><View style={[s.iconChatLine, { backgroundColor: color, width: 9 }]} /></View></View>;
-    }
-    return (
-      <View style={boxStyle}>
-        <View style={[s.iconSymbol, { borderColor: color }]}>
-          <Text style={[s.iconSymbolText, { color }]}>
-            {type === 'shield' ? 'V' : type === 'star' ? '*' : type === 'target' ? '+' : type === 'users' ? '2' : type === 'tag' ? '$' : type === 'spark' ? '+' : '.'}
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  function Login() {
-    const [showPassword, setShowPassword] = useState(false);
-
-    const update = (field, value) => setAuth((current) => ({ ...current, [field]: value }));
-    const demo = (email, password) => {
-      setAuthMode('login');
-      setAuth((current) => ({ ...current, email, password }));
-    };
-
-    const isEmailValid = auth.email.includes('@') && auth.email.includes('.');
-    const isStrongPassword = auth.password.length >= 8 && /[a-z]/.test(auth.password) && /[A-Z]/.test(auth.password) && /[0-9]/.test(auth.password);
-    const isPasswordValid = authMode === 'login' ? auth.password.length >= 8 : isStrongPassword;
-    const canSubmit = isEmailValid && isPasswordValid && !loading;
-
-    return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.flex}>
-        <ScrollView contentContainerStyle={s.authScroll} keyboardShouldPersistTaps="handled">
-          <Card style={s.hero}>
-            <View style={s.rowBetween}>
-              <Badge tone="primary">Marketplace</Badge>
-              <Button variant="ghost" onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-                {theme === 'dark' ? '☀️ Claro' : '🌙 Escuro'}
-              </Button>
-            </View>
-            <Text style={s.heroTitle}>Pra Já</Text>
-            <Text style={s.muted}>Acesse sua conta ou cadastre-se para começar.</Text>
-          </Card>
-
-          <Card>
-            <View style={s.segmented}>
-              <Button variant={authMode === 'login' ? 'primary' : 'ghost'} style={s.segmentButton} onPress={() => setAuthMode('login')}>Entrar</Button>
-              <Button variant={authMode === 'register' ? 'primary' : 'ghost'} style={s.segmentButton} onPress={() => setAuthMode('register')}>Cadastrar</Button>
-            </View>
-
-            {authMode === 'register' ? (
-              <View style={s.chips}>
-                <Chip active={authRole === 'CLIENTE'} onPress={() => setAuthRole('CLIENTE')}>Cliente</Chip>
-                <Chip active={authRole === 'PRESTADOR'} onPress={() => setAuthRole('PRESTADOR')}>Prestador</Chip>
-              </View>
-            ) : null}
-
-            {authMode === 'register' ? (
-              <Field label="Nome" value={auth.name} onChangeText={(v) => update('name', v)} placeholder="Ex: Joao da Silva" autoCapitalize="words" />
-            ) : null}
-
-            <Field
-              label="Email"
-              value={auth.email}
-              onChangeText={(v) => update('email', v)}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="seu@email.com"
-            />
-
-            <Field
-              label="Senha"
-              value={auth.password}
-              onChangeText={(v) => update('password', v)}
-              secureTextEntry={!showPassword}
-              placeholder="Mínimo de 8 caracteres"
-              action={
-                <Pressable onPress={() => setShowPassword(!showPassword)}>
-                  <Text style={s.linkText}>{showPassword ? 'Ocultar' : 'Mostrar'}</Text>
-                </Pressable>
-              }
-            />
-            {authMode === 'register' ? <Text style={s.small}>Use 8 caracteres com maiúscula, minúscula e número.</Text> : null}
-
-            {authMode === 'register' ? (
-              <>
-                <Field label="Telefone" value={auth.phone} onChangeText={(v) => update('phone', v)} keyboardType="phone-pad" placeholder="(00) 00000-0000" />
-                <View style={s.twoCols}>
-                  <Field label="Cidade" value={auth.city} onChangeText={(v) => update('city', v)} placeholder="Sua cidade" />
-                  <Field label="UF" value={auth.state} onChangeText={(v) => update('state', v)} placeholder="SP" autoCapitalize="characters" />
-                </View>
-                {authRole === 'CLIENTE' ? <Field label="Endereço" value={auth.address} onChangeText={(v) => update('address', v)} placeholder="Rua, Número, Bairro" /> : null}
-                {authRole === 'PRESTADOR' ? <Field label="Documento" value={auth.document} onChangeText={(v) => update('document', v)} keyboardType="number-pad" /> : null}
-                {authRole === 'PRESTADOR' ? <Field label="Bio" value={auth.bio} onChangeText={(v) => update('bio', v)} multiline placeholder="Fale um pouco sobre seus serviços..." /> : null}
-              </>
-            ) : null}
-
-            <Button
-              variant="primary"
-              disabled={!canSubmit}
-              onPress={login}
-              style={{ marginTop: 8 }}
-            >
-              {loading ? 'Aguarde...' : authMode === 'login' ? 'Entrar' : 'Criar conta'}
-            </Button>
-          </Card>
-
-          <Card>
-            <Text style={s.cardTitle}>Contas de teste</Text>
-            <View style={s.chips}>
-              <Button variant="soft" onPress={() => demo('cliente@servicos.local', 'cliente123')}>Cliente</Button>
-              <Button variant="soft" onPress={() => demo('prestador@servicos.local', 'prestador123')}>Prestador</Button>
-              <Button variant="soft" onPress={() => demo('admin@servicos.local', 'admin123')}>Admin</Button>
-            </View>
-          </Card>
-          <Message />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    );
-  }
-
-  function BottomNav({ items }) {
-    return (
-      <View style={s.bottomNavWrap}>
-        <View style={s.bottomNav}>
-          {items.map(([id, title], index) => {
-            const active = id === 'menu'
-              ? !items.some(([itemId]) => itemId !== 'menu' && itemId === view)
-              : view === id;
-            const prominent = index === Math.floor(items.length / 2);
-            return (
-              <Pressable
-                key={id}
-                onPress={() => setView(id)}
-                style={[
-                  s.bottomItem,
-                  prominent && s.bottomItemProminent,
-                  active && s.bottomItemActive,
-                  active && prominent && s.bottomItemProminentActive
-                ]}
-              >
-                <RouteIcon route={id} active={active || prominent} large={prominent} />
-                <Text numberOfLines={1} style={[s.bottomText, active && s.bottomTextActive, prominent && s.bottomTextProminent]}>{title}</Text>
-                {active && !prominent ? <View style={s.bottomIndicator} /> : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-    );
-  }
 
   function Shell() {
     const items = nav[user.role] || [];
@@ -681,7 +745,7 @@ export default function App() {
       <View style={s.screen}>
         <View style={s.header}>
           <View style={s.headerBrand}>
-            <View style={s.brandMark}><Text style={s.brandMarkText}>P</Text></View>
+            <View style={s.brandMark}><Text style={s.brandMarkText}>PJ</Text><View style={s.brandAccent} /></View>
             <View style={s.fill}>
               <Text style={s.appName}>Pra Já</Text>
               <View style={s.roleLine}>
@@ -699,513 +763,90 @@ export default function App() {
             </Pressable>
           </View>
         </View>
-        <Message />
+        <MobileMessage message={message} />
         {loading ? <View style={s.loading}><ActivityIndicator color={c.primary} size="large" /><Text style={s.muted}>Carregando dados...</Text></View> : <ScrollView style={s.main} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>{content()}</ScrollView>}
-        <BottomNav items={bottomNav[user.role] || items.slice(0, 5)} />
-        <RequestModal />
+        <BottomNavigation items={bottomNav[user.role] || items.slice(0, 5)} activeView={view} onNavigate={setView} styles={s} />
+        <ServiceRequestModal
+          visible={Boolean(selected)}
+          service={selected}
+          form={requestForm}
+          setForm={setRequestForm}
+          couponPreview={couponPreview}
+          setCouponPreview={setCouponPreview}
+          onValidateCoupon={validateMobileCoupon}
+          onSubmit={createRequest}
+          onClose={() => { setSelected(null); setCouponPreview(null); }}
+          styles={s}
+          colors={c}
+          formatMoney={brl}
+          formatPaymentLabel={payLabel}
+        />
       </View>
     );
   }
 
   function content() {
-    if (view === 'menu') return Menu();
-    if (view === 'alerts') return Alerts();
-    if (view === 'notifications') return Notifications();
-    if (view === 'support') return Support();
-    if (view === 'security') return Security();
-    if (view === 'verification' || view === 'verifications') return Verification();
+    const profileScreen = <ProfileScreen profile={profile} setProfile={setProfile} user={user} onSave={saveProfile} onExport={exportAccountData} deletePassword={deleteAccountPassword} setDeletePassword={setDeleteAccountPassword} onDelete={confirmAccountDeletion} styles={s} colors={c} />;
+    if (view === 'menu') return <MenuScreen user={user} activeView={view} onNavigate={setView} styles={s} />;
+    if (view === 'alerts') return <AlertsScreen data={data} role={user.role} onNavigate={setView} styles={s} />;
+    if (view === 'notifications') return <NotificationsScreen data={data} onPreferenceChange={updateNotificationPreference} onMarkAll={markAllNotifications} onOpen={markNotification} styles={s} colors={c} />;
+    if (view === 'support') return <SupportScreen data={data} user={user} supportForm={supportForm} setSupportForm={setSupportForm} selectedTicket={supportSelected} messages={supportMessages} reply={supportReply} setReply={setSupportReply} onCreate={createSupportTicket} onSelect={selectSupportTicket} onReply={replySupportTicket} onStatusChange={updateSupportTicketStatus} styles={s} />;
+    if (view === 'security') return <SecurityScreen security={security} passwordForm={passwordForm} setPasswordForm={setPasswordForm} twoFactorSetup={twoFactorSetup} twoFactorForm={twoFactorForm} setTwoFactorForm={setTwoFactorForm} onStartTwoFactor={startTwoFactorSetup} onEnableTwoFactor={enableTwoFactor} onDisableTwoFactor={disableTwoFactor} onRevokeOtherSessions={revokeOtherSessions} onChangePassword={changePassword} user={user} styles={s} />;
+    if (view === 'verification' || view === 'verifications') return <VerificationScreen data={data} verificationForm={verificationForm} setVerificationForm={setVerificationForm} user={user} onSubmit={submitVerification} onReview={reviewVerification} styles={s} />;
+    if (view === 'service-center') return OperationsCenter();
     if (user.role === 'CLIENTE') {
-      if (view === 'overview') return ClientOverview();
-      if (view === 'routine') return ClientRoutine();
-      if (view === 'budget') return ClientBudget();
-      if (view === 'agenda') return ClientAgenda();
-      if (view === 'services') return ClientServices();
-      if (view === 'requests') return Requests('CLIENTE');
-      if (view === 'payments') return Payments();
-      if (view === 'boletos') return Boletos();
-      if (view === 'plans') return Plans();
-      return Profile();
+      if (view === 'overview') return <ClientOverviewScreen data={data} favoriteIds={favoriteIds} onNavigate={setView} styles={s} />;
+      if (view === 'routine') return <ClientRoutineScreen data={data} favoriteIds={favoriteIds} onNavigate={setView} styles={s} />;
+      if (view === 'budget') return <ClientBudgetScreen data={data} styles={s} />;
+      if (view === 'agenda') return <ClientAgendaScreen data={data} filter={clientAgendaFilter} setFilter={setClientAgendaFilter} styles={s} />;
+      if (view === 'addresses') return ClientAddresses();
+      if (view === 'providers') return ProviderDirectoryMobile();
+      if (view === 'services') return <ClientServicesScreen data={data} search={search} setSearch={setSearch} category={category} setCategory={setCategory} maxPrice={maxPrice} setMaxPrice={setMaxPrice} verifiedOnly={verifiedOnly} setVerifiedOnly={setVerifiedOnly} favoritesOnly={favoritesOnly} setFavoritesOnly={setFavoritesOnly} favoriteIds={favoriteIds} setFavoriteIds={setFavoriteIds} onSelect={setSelected} styles={s} />;
+      if (view === 'requests') return <RequestsScreen data={data} role="CLIENTE" onConfirmPayment={confirmPix} enableDemoPayments={demoAccessEnabled} onPatchRequest={patchRequest} styles={s} />;
+      if (view === 'payments') return <PaymentsScreen data={data} styles={s} />;
+      if (view === 'boletos') return <BoletosScreen data={data} user={user} onConfirmPayment={confirmPix} enableDemoPayments={demoAccessEnabled} styles={s} />;
+      if (view === 'plans') return <PlansScreen data={data} user={user} onSubscribe={subscribe} styles={s} />;
+      return profileScreen;
     }
     if (user.role === 'PRESTADOR') {
-      if (view === 'overview') return ProviderOverview();
-      if (view === 'goals') return ProviderGoals();
-      if (view === 'pricing') return ProviderPricing();
-      if (view === 'clients') return ProviderClients();
-      if (view === 'services') return ProviderServices();
-      if (view === 'requests') return Requests('PRESTADOR');
-      if (view === 'finance') return ProviderFinance();
-      if (view === 'boletos') return Boletos();
-      if (view === 'payouts') return Payouts();
-      if (view === 'plans') return Plans();
-      if (view === 'reviews') return Reviews();
-      if (view === 'agenda') return Agenda();
-      return Profile();
+      if (view === 'overview') return <ProviderOverviewScreen data={data} onNavigate={setView} styles={s} />;
+      if (view === 'goals') return <ProviderGoalsScreen data={data} onNavigate={setView} styles={s} />;
+      if (view === 'pricing') return <ProviderPricingScreen data={data} styles={s} />;
+      if (view === 'clients') return <ProviderClientsScreen data={data} filter={providerClientFilter} setFilter={setProviderClientFilter} styles={s} />;
+      if (view === 'services') return <ProviderServicesScreen data={data} serviceForm={serviceForm} setServiceForm={setServiceForm} onSave={saveService} onToggle={toggleService} styles={s} />;
+      if (view === 'requests') return <RequestsScreen data={data} role="PRESTADOR" onConfirmPayment={confirmPix} onPatchRequest={patchRequest} styles={s} />;
+      if (view === 'finance') return <ProviderFinanceScreen data={data} styles={s} />;
+      if (view === 'boletos') return <BoletosScreen data={data} user={user} onConfirmPayment={confirmPix} styles={s} />;
+      if (view === 'payouts') return <PayoutsScreen data={data} payout={payout} setPayout={setPayout} withdrawAmount={withdrawAmount} setWithdrawAmount={setWithdrawAmount} onSave={savePayout} onWithdraw={withdraw} styles={s} />;
+      if (view === 'plans') return <PlansScreen data={data} user={user} onSubscribe={subscribe} styles={s} />;
+      if (view === 'reviews') return <ReviewsScreen data={data} styles={s} />;
+      if (view === 'agenda') return <ProviderAgendaScreen data={data} styles={s} />;
+      if (view === 'availability') return ProviderAvailability();
+      if (view === 'portfolio') return ProviderPortfolioMobile();
+      return profileScreen;
     }
     if (view === 'overview') return AdminOverview();
+    if (view === 'health') return AdminSystemHealth();
     if (view === 'simulator') return AdminSimulator();
-    if (view === 'reports') return AdminReports();
-    if (view === 'audit') return AdminAudit();
-    if (view === 'finance') return AdminFinance();
-    if (view === 'boletos') return Boletos();
-    if (view === 'withdrawals') return AdminWithdrawals();
-    if (view === 'plans') return AdminPlans();
-    if (view === 'users') return AdminUsers();
-    if (view === 'categories') return AdminCategories();
+    if (view === 'promotions') return AdminPromotions();
+    if (view === 'reports') return <AdminReportsScreen data={data} styles={s} notice={notice} />;
+    if (view === 'audit') return <AdminAuditScreen data={data} styles={s} onNavigate={setView} />;
+    if (view === 'finance') return <AdminFinanceScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
+    if (view === 'boletos') return <BoletosScreen data={data} user={user} onConfirmPayment={confirmPix} styles={s} />;
+    if (view === 'withdrawals') return <AdminWithdrawalsScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
+    if (view === 'plans') return <AdminPlansScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
+    if (view === 'users') return <AdminUsersScreen data={data} styles={s} providerFeeDrafts={providerFeeDrafts} setProviderFeeDrafts={setProviderFeeDrafts} serviceFeeDrafts={serviceFeeDrafts} setServiceFeeDrafts={setServiceFeeDrafts} signed={signed} notice={notice} loadData={loadData} />;
+    if (view === 'categories') return <AdminCategoriesScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
+    if (view === 'settings') return AdminSettings();
     if (view === 'operations') return AdminOperations();
-    return Profile();
+    return profileScreen;
   }
 
-  function Menu() {
-    const labels = Object.fromEntries((nav[user.role] || []).map(([id, title]) => [id, title]));
-    const groups = menuGroups[user.role] || [];
-    const rolePillStyle = user.role === 'ADMIN' ? s.roleAdmin : user.role === 'PRESTADOR' ? s.roleProvider : s.roleClient;
-    const rolePillTextStyle = user.role === 'ADMIN' ? s.roleTextAdmin : user.role === 'PRESTADOR' ? s.roleTextProvider : s.roleTextClient;
-    return (
-      <View style={s.menuScreen}>
-        <Title title="Menu" subtitle="Todas as areas do aplicativo organizadas por categoria." />
-        <View style={s.menuProfile}>
-          <View style={s.brandMark}><Text style={s.brandMarkText}>{user.name?.slice(0, 1).toUpperCase() || 'P'}</Text></View>
-          <View style={s.fill}>
-            <Text style={s.cardTitle}>{user.name}</Text>
-            <View style={s.roleLine}>
-              <View style={[s.rolePill, rolePillStyle]}><Text style={[s.rolePillText, rolePillTextStyle]}>{roles[user.role]}</Text></View>
-              <Text style={s.muted}>{user.email}</Text>
-            </View>
-          </View>
-          <Button variant="soft" onPress={() => setView('profile')}>Perfil</Button>
-        </View>
-        {groups.map(([groupTitle, ids]) => (
-          <View key={groupTitle} style={s.menuSection}>
-            <View style={s.menuGroupHead}>
-              <Text style={s.menuSectionTitle}>{groupTitle}</Text>
-              <Text style={s.menuGroupCount}>{ids.length} areas</Text>
-            </View>
-            <View style={s.menuList}>
-              {ids.map((id, index) => {
-                const active = view === id;
-                return (
-                  <Pressable
-                    key={id}
-                    onPress={() => setView(id)}
-                    style={({ pressed }) => [
-                      s.menuRow,
-                      active && s.menuRowActive,
-                      index < ids.length - 1 && s.menuRowDivider,
-                      pressed && s.pressed
-                    ]}
-                  >
-                    <RouteIcon route={id} active={active} large />
-                    <View style={s.fill}>
-                      <Text style={[s.menuText, active && s.menuTextActive]}>{labels[id] || id}</Text>
-                      <Text style={s.menuDescription}>{routeDetails[id]?.[1] || 'Abrir area do aplicativo'}</Text>
-                    </View>
-                    {active ? <Badge tone="primary">Atual</Badge> : <Text style={s.menuChevron}>{'>'}</Text>}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        ))}
-      </View>
-    );
-  }
 
-  function Alerts() {
-    const requests = data.requests || [];
-    const services = data.services || [];
-    const users = data.users || [];
-    const withdrawals = data.withdrawals || [];
-    const billings = user.role === 'ADMIN' ? (data.planBilling || []) : (data.plans?.billings || []);
-    const openStatuses = ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'];
-    const overdueRequests = requests.filter((item) => item.scheduled_at && new Date(item.scheduled_at).getTime() < Date.now() && openStatuses.includes(item.status));
-    const pendingPayments = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE');
-    const overdueBillings = billings.filter((item) => item.due_date && new Date(item.due_date).getTime() < Date.now() && (item.status || item.payment_status) === 'PENDENTE');
-    const pendingWithdrawals = withdrawals.filter((item) => ['SOLICITADO', 'PROCESSANDO'].includes(item.status));
-    const missingProfiles = users.filter((item) => !item.phone || !item.city || !item.state);
-    const waitingRequests = requests.filter((item) => item.status === 'SOLICITADO');
-    const pausedServices = services.filter((item) => item.status === 'PAUSADO');
-    const pendingFee = Number(data.payouts?.balance?.pending_fee_amount || 0);
-    const rows = user.role === 'CLIENTE'
-      ? [
-        ['Agenda', overdueRequests.length, 'Atendimentos atrasados', 'Revise solicitações abertas que passaram da data agendada.', 'agenda'],
-        ['Financeiro', pendingPayments.length + overdueBillings.length, 'Pagamentos pendentes', 'Confira boletos e pagamentos de serviços.', 'boletos'],
-        ['Pedidos', requests.filter((item) => openStatuses.includes(item.status)).length, 'Solicitações em andamento', 'Acompanhe status e próximos passos.', 'requests']
-      ]
-      : user.role === 'PRESTADOR'
-        ? [
-          ['Pedidos', waitingRequests.length, 'Pedidos aguardando resposta', 'Aceite ou acompanhe novas solicitações.', 'requests'],
-          ['Serviços', pausedServices.length, 'Serviços pausados', 'Ative ofertas importantes para aparecer no catálogo.', 'services'],
-          ['Financeiro', pendingFee ? 1 : 0, 'Taxas pendentes', pendingFee ? `${brl(pendingFee)} em taxas aguardam compensação.` : 'Nenhuma taxa pendente.', 'finance']
-        ]
-        : [
-          ['Operação', overdueRequests.length, 'Atendimentos atrasados', 'Solicitações abertas que passaram da data agendada.', 'operations'],
-          ['Boletos', overdueBillings.length, 'Boletos vencidos', 'Cobranças de planos precisam de regularização.', 'boletos'],
-          ['Usuários', missingProfiles.length, 'Perfis incompletos', 'Contas sem telefone, cidade ou estádo.', 'users'],
-          ['Saques', pendingWithdrawals.length, 'Saques em fila', 'Solicitações aguardando processamento.', 'withdrawals']
-        ];
-    const critical = rows.filter(([, count]) => count > 0).length;
-    return <View style={s.stack}><Title title="Alertas" subtitle="Prioridades calculadas automaticamente pelo sistema." /><View style={s.metricGrid}><Metric label="Áreas OK" value={String(rows.length - critical)} tone="success" /><Metric label="Pendências" value={String(critical)} tone={critical ? 'warning' : 'success'} /></View>{rows.map(([area, count, title, detail, target]) => <Card key={area}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{title}</Text><Text style={s.muted}>{detail}</Text></View><Badge tone={count ? 'danger' : 'success'}>{count ? String(count) : 'OK'}</Badge></View><Info label="Área" value={area} /><Button variant="soft" onPress={() => setView(target)}>Abrir</Button></Card>)}</View>;
-  }
 
-  function Notifications() {
-    const rows = data.notifications || [];
-    const unread = rows.filter((item) => !item.read_at).length;
-    return <View style={s.stack}><Title title="Notificações" subtitle="Avisos da sua conta e da plataforma." /><View style={s.metricGrid}><Metric label="Não lidas" value={String(unread)} tone={unread ? 'warning' : 'success'} /><Metric label="Total" value={String(rows.length)} /></View>{rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.message}</Text></View><Badge tone={item.read_at ? 'neutral' : 'primary'}>{item.type}</Badge></View><Info label="Quando" value={when(item.created_at)} /><Button variant="soft" onPress={() => markNotification(item)}>{item.action_view ? 'Abrir' : 'Marcar lida'}</Button></Card>) : <Empty text="Nenhuma notificação." />}</View>;
-  }
 
-  function Support() {
-    const tickets = data.supportTickets || [];
-    const open = tickets.filter((item) => item.status !== 'FECHADO');
-    const high = tickets.filter((item) => item.priority === 'ALTA' && item.status !== 'FECHADO');
-    const setForm = (field, value) => setSupportForm((current) => ({ ...current, [field]: value }));
-    const selected = supportSelected && tickets.find((item) => item.id === supportSelected.id)
-      ? tickets.find((item) => item.id === supportSelected.id)
-      : supportSelected;
 
-    return (
-      <View style={s.stack}>
-        <Title title={user.role === 'ADMIN' ? 'Chamados' : 'Suporte'} subtitle={user.role === 'ADMIN' ? 'Atendimento centralizado de clientes e prestadores.' : 'Abra chamados e acompanhe respostas da plataforma.'} />
-        <View style={s.metricGrid}>
-          <Metric label="Abertos" value={String(open.length)} tone={open.length ? 'warning' : 'success'} />
-          <Metric label="Alta prioridade" value={String(high.length)} tone={high.length ? 'warning' : 'success'} />
-        </View>
 
-        {user.role !== 'ADMIN' ? (
-          <Card>
-            <Text style={s.cardTitle}>Novo chamado</Text>
-            <Field label="Assunto" value={supportForm.subject} onChangeText={(v) => setForm('subject', v)} placeholder="Ex: Duvida sobre pagamento" />
-            <Text style={s.label}>Categoria</Text>
-            <View style={s.chips}>{['PAGAMENTO', 'ATENDIMENTO', 'PLANO', 'CONTA', 'TECNICO', 'OUTRO'].map((item) => <Chip key={item} active={supportForm.category === item} onPress={() => setForm('category', item)}>{item}</Chip>)}</View>
-            <Text style={s.label}>Prioridade</Text>
-            <View style={s.chips}>{['BAIXA', 'MEDIA', 'ALTA'].map((item) => <Chip key={item} active={supportForm.priority === item} onPress={() => setForm('priority', item)}>{item}</Chip>)}</View>
-            <Field label="Mensagem" value={supportForm.message} onChangeText={(v) => setForm('message', v)} multiline placeholder="Descreva o que precisa resolver..." />
-            <Button variant="primary" onPress={createSupportTicket}>Abrir chamado</Button>
-          </Card>
-        ) : null}
-
-        <Text style={s.sectionTitle}>Fila de atendimento</Text>
-        {tickets.length ? tickets.map((item) => (
-          <Pressable key={item.id} onPress={() => selectSupportTicket(item)} style={({ pressed }) => [s.ticketItem, selected?.id === item.id && s.ticketItemActive, pressed && s.pressed]}>
-            <View style={s.cardHead}>
-              <View style={s.fill}>
-                <Text style={s.cardTitle}>{item.subject}</Text>
-                <Text style={s.muted}>{user.role === 'ADMIN' ? `${item.user_name} - ${roles[item.user_role] || item.user_role}` : `${item.category} - ${item.priority}`}</Text>
-              </View>
-              <Badge tone={item.status === 'FECHADO' ? 'success' : item.priority === 'ALTA' ? 'danger' : 'primary'}>{labelStatus(item.status)}</Badge>
-            </View>
-            <Info label="Mensagens" value={String(item.messages_count || 0)} />
-            <Info label="Atualizado" value={when(item.last_message_at)} />
-          </Pressable>
-        )) : <Empty text="Nenhum chamado encontrado." />}
-
-        {selected ? (
-          <Card>
-            <View style={s.cardHead}>
-              <View style={s.fill}>
-                <Text style={s.cardTitle}>{selected.subject}</Text>
-                <Text style={s.muted}>{selected.category} - {selected.priority}</Text>
-              </View>
-              <Badge>{labelStatus(selected.status)}</Badge>
-            </View>
-            <View style={s.threadBox}>
-              {supportMessages.map((item) => (
-                <View key={item.id} style={s.threadMessage}>
-                  <Text style={s.small}>{item.sender_name} - {roles[item.sender_role] || item.sender_role} - {when(item.created_at)}</Text>
-                  <Text style={s.body}>{item.message}</Text>
-                </View>
-              ))}
-              {!supportMessages.length ? <Text style={s.muted}>Selecione um chamado para carregar as mensagens.</Text> : null}
-            </View>
-            {selected.status !== 'FECHADO' ? <Field label="Resposta" value={supportReply} onChangeText={setSupportReply} multiline placeholder="Digite uma resposta..." /> : null}
-            <View style={s.actions}>
-              {selected.status !== 'FECHADO' ? <Button variant="primary" onPress={replySupportTicket}>Enviar</Button> : null}
-              {user.role === 'ADMIN' && selected.status !== 'FECHADO' ? <Button variant="soft" onPress={() => updateSupportTicketStatus('EM_ANALISE')}>Em análise</Button> : null}
-              {selected.status !== 'FECHADO' ? <Button variant="danger" onPress={() => updateSupportTicketStatus('FECHADO')}>Fechar</Button> : null}
-            </View>
-          </Card>
-        ) : null}
-      </View>
-    );
-  }
-
-  function ClientServices() {
-    const services = data.services || [];
-    const categories = data.categories || [];
-    const filtered = services.filter((item) => {
-      const haystack = `${item.title} ${item.description} ${item.provider_name} ${item.category_name}`.toLowerCase();
-      const favoriteMatch = !favoritesOnly || favoriteIds.includes(item.id);
-      const priceMatch = !maxPrice || Number(item.price || 0) <= Number(maxPrice || 0);
-      const verifiedMatch = !verifiedOnly || Boolean(item.is_verified);
-      return haystack.includes(search.toLowerCase()) && (!category || item.category_name === category) && favoriteMatch && priceMatch && verifiedMatch;
-    });
-    const sorted = [...filtered].sort((a, b) => Number(b.is_verified || 0) - Number(a.is_verified || 0) || Number(b.rating || 0) - Number(a.rating || 0));
-    const toggleFavorite = (id) => setFavoriteIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-    return <View style={s.stack}><Title title="Buscar serviços" subtitle="Filtros rápidos, favoritos e profissionais verificados." /><Field label="Pesquisar" value={search} onChangeText={setSearch} placeholder="Limpeza, elétrica, pintura..." /><View style={s.twoCols}><Field label="Preço max." value={maxPrice} onChangeText={setMaxPrice} keyboardType="decimal-pad" /><View style={s.field}><Text style={s.label}>Preferencias</Text><View style={s.chips}><Chip active={verifiedOnly} onPress={() => setVerifiedOnly(!verifiedOnly)}>Verificados</Chip><Chip active={favoritesOnly} onPress={() => setFavoritesOnly(!favoritesOnly)}>Favoritos</Chip></View></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}><Chip active={!category} onPress={() => setCategory('')}>Todas</Chip>{categories.map((item) => <Chip key={item.id} active={category === item.name} onPress={() => setCategory(item.name)}>{item.name}</Chip>)}</ScrollView>{sorted.length ? sorted.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.provider_name} - {item.category_name}</Text></View><Badge tone="primary">{brl(item.price)}</Badge></View><Text style={s.body}>{item.description}</Text><View style={s.chips}>{item.is_verified ? <Badge tone="success">Verificado</Badge> : null}{Number(item.rating || 0) > 0 ? <Badge>{`${Number(item.rating).toFixed(1)}/5`}</Badge> : null}</View><Info label="Local" value={`${valueOr(item.city)} / ${valueOr(item.state)}`} /><Info label="Duração" value={`${item.duration_minutes || 60} min`} /><View style={s.actions}><Button variant="soft" onPress={() => toggleFavorite(item.id)}>{favoriteIds.includes(item.id) ? 'Remover favorito' : 'Favoritar'}</Button><Button variant="primary" onPress={() => setSelected(item)}>Solicitar</Button></View></Card>) : <Empty text="Nenhum serviço encontrado." />}</View>;
-  }
-
-  function ClientOverview() {
-    const requests = data.requests || [];
-    const services = data.services || [];
-    const planInfo = data.plans || {};
-    const active = requests.filter((item) => ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(item.status));
-    const pending = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE');
-    const next = active.filter((item) => item.scheduled_at && new Date(item.scheduled_at).getTime() >= Date.now()).sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at))[0];
-    const recommended = [...services].sort((a, b) => Number(b.is_verified || 0) - Number(a.is_verified || 0) || Number(b.rating || 0) - Number(a.rating || 0)).slice(0, 3);
-    return <View style={s.stack}><Title title="Resumo do cliente" subtitle="Atalhos, pendências e proximas contratações." /><View style={s.metricGrid}><Metric label="Em andamento" value={String(active.length)} /><Metric label="Pendências" value={String(pending.length)} tone={pending.length ? 'warning' : 'success'} /><Metric label="Favoritos" value={String(favoriteIds.length)} /><Metric label="Plano" value={planInfo.subscription?.name || 'Gratuito'} /></View><Card><Text style={s.cardTitle}>{next ? 'Próximo atendimento' : 'Próximo passo'}</Text><Text style={s.body}>{next ? `${next.service_title} com ${next.provider_name}` : 'Busque um serviço, salve favoritos e acompanhe tudo pelo celular.'}</Text>{next ? <Info label="Quando" value={when(next.scheduled_at)} /> : null}<View style={s.actions}><Button variant="primary" onPress={() => setView('services')}>Buscar</Button><Button variant="soft" onPress={() => setView(active.length ? 'requests' : 'plans')}>{active.length ? 'Solicitações' : 'Planos'}</Button></View></Card><Text style={s.sectionTitle}>Recomendados</Text>{recommended.length ? recommended.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.provider_name} - {brl(item.price)}</Text>{item.is_verified ? <Badge tone="success">Verificado</Badge> : null}</Card>) : <Empty text="Nenhuma recomendação disponível." />}</View>;
-  }
-
-  function ClientRoutine() {
-    const requests = data.requests || [];
-    const plans = data.plans || {};
-    const pendingPayments = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE').length;
-    const billings = (plans.billings || []).filter((item) => item.status === 'PENDENTE').length;
-    const reviews = requests.filter((item) => item.status === 'CONCLUIDO' && !item.review_rating).length;
-    const tasks = [
-      ['Perfil atualizado', 'Mantenha telefone e endereço revisados.', 'profile'],
-      ['Pagamentos e boletos', `${pendingPayments + billings} pendência(s) financeira(s).`, 'boletos'],
-      ['Avaliações', `${reviews} atendimento(s) podem receber avaliação.`, 'requests'],
-      ['Favoritos', `${favoriteIds.length} serviço(s) salvo(s).`, 'services']
-    ];
-    return <View style={s.stack}><Title title="Minha rotina" subtitle="Checklist rapido para manter sua conta organizada." />{tasks.map(([title, detail, target]) => <Card key={title}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{title}</Text><Text style={s.muted}>{detail}</Text></View><Button variant="soft" onPress={() => setView(target)}>Abrir</Button></View></Card>)}</View>;
-  }
-
-  function ClientBudget() {
-    const paid = (data.requests || []).filter((item) => item.payment_status === 'PAGO');
-    const total = paid.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
-    const byService = Object.values(paid.reduce((acc, item) => {
-      const key = item.service_title || 'Serviço';
-      acc[key] = acc[key] || { title: key, count: 0, amount: 0 };
-      acc[key].count += 1;
-      acc[key].amount += Number(item.total_amount || 0);
-      return acc;
-    }, {})).sort((a, b) => b.amount - a.amount);
-    return <View style={s.stack}><Title title="Gastos" subtitle="Controle quanto você já contratou em serviços." /><View style={s.metricGrid}><Metric label="Total pago" value={brl(total)} tone="success" /><Metric label="Contratações" value={String(paid.length)} /></View>{byService.length ? byService.map((item) => <Card key={item.title}><Text style={s.cardTitle}>{item.title}</Text><Info label="Contratações" value={String(item.count)} /><Info label="Total" value={brl(item.amount)} /></Card>) : <Empty text="Nenhum gasto pago encontrado." />}</View>;
-  }
-
-  function ClientAgenda() {
-    const scheduled = (data.requests || []).filter((item) => item.scheduled_at);
-    const buckets = {
-      PROXIMOS: scheduled.filter((item) => new Date(item.scheduled_at).getTime() >= Date.now() && item.status !== 'CANCELADO').sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)),
-      ATRASADOS: scheduled.filter((item) => new Date(item.scheduled_at).getTime() < Date.now() && ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(item.status)),
-      CONCLUIDOS: scheduled.filter((item) => item.status === 'CONCLUIDO'),
-      TODOS: scheduled
-    };
-    const rows = buckets[clientAgendaFilter] || buckets.PROXIMOS;
-    return <View style={s.stack}><Title title="Agenda" subtitle="Linha do tempo dos seus atendimentos." /><View style={s.chips}>{['PROXIMOS', 'ATRASADOS', 'CONCLUIDOS', 'TODOS'].map((item) => <Chip key={item} active={clientAgendaFilter === item} onPress={() => setClientAgendaFilter(item)}>{item === 'PROXIMOS' ? 'Próximos' : item === 'ATRASADOS' ? 'Atrasados' : item === 'CONCLUIDOS' ? 'Concluídos' : 'Todos'}</Chip>)}</View>{rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>{item.provider_name}</Text></View><Badge>{labelStatus(item.status)}</Badge></View><Info label="Quando" value={when(item.scheduled_at)} /><Info label="Pagamento" value={`${payLabel(item.payment_method)} - ${labelStatus(item.payment_status)}`} /></Card>) : <Empty text="Nenhum atendimento neste filtro." />}</View>;
-  }
-
-  function Requests(role) {
-    const rows = data.requests || [];
-    return <View style={s.stack}><Title title="Solicitações" subtitle={role === 'PRESTADOR' ? 'Nome do cliente, data, horário, endereço e valores.' : 'Acompanhe pagamento e execucao do serviço.'} />{rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>{role === 'PRESTADOR' ? `Cliente: ${item.client_name}` : `Prestador: ${item.provider_name}`}</Text></View><Badge tone={item.status === 'CONCLUIDO' ? 'success' : item.status === 'CANCELADO' ? 'danger' : 'neutral'}>{labelStatus(item.status)}</Badge></View><Info label="Data e horário" value={when(item.scheduled_at)} /><Info label="Endereço" value={valueOr(item.address)} /><Info label="Pagamento" value={`${payLabel(item.payment_method)} - ${labelStatus(item.payment_status)}`} /><Info label="Valor" value={brl(item.total_amount)} />{role === 'PRESTADOR' ? <><Info label="Taxa" value={brl(item.platform_fee)} /><Info label="Recebe" value={brl(item.provider_amount)} /></> : null}{item.notes ? <Text style={s.body}>Obs.: {item.notes}</Text> : null}<View style={s.actions}>{role === 'CLIENTE' && item.payment_method === 'PIX' && item.payment_status !== 'PAGO' ? <Button variant="primary" onPress={() => confirmPix(item.id)}>Confirmar PIX teste</Button> : null}{role === 'CLIENTE' && !['CONCLUIDO', 'CANCELADO'].includes(item.status) ? <Button variant="danger" onPress={() => patchRequest(item.id, 'CANCELADO')}>Cancelar</Button> : null}{role === 'PRESTADOR' && item.status === 'SOLICITADO' ? <Button variant="primary" onPress={() => patchRequest(item.id, 'ACEITO')}>Aceitar</Button> : null}{role === 'PRESTADOR' && item.status === 'ACEITO' ? <Button variant="primary" onPress={() => patchRequest(item.id, 'EM_ANDAMENTO')}>Iniciar</Button> : null}{role === 'PRESTADOR' && item.status === 'EM_ANDAMENTO' ? <Button variant="primary" onPress={() => patchRequest(item.id, 'CONCLUIDO')}>Finalizar</Button> : null}</View></Card>) : <Empty text="Nenhuma solicitação encontrada." />}</View>;
-  }
-
-  function Payments() {
-    const rows = data.requests || [];
-    return <View style={s.stack}><Title title="Pagamentos" subtitle="PIX, boleto, cartão e dinheiro direto com o prestador." />{rows.map((item) => <Card key={item.id}><View style={s.cardHead}><Text style={s.cardTitle}>{item.service_title}</Text><Badge tone={item.payment_status === 'PAGO' ? 'success' : 'neutral'}>{labelStatus(item.payment_status)}</Badge></View><Info label="Forma" value={payLabel(item.payment_method)} /><Info label="Valor" value={brl(item.total_amount)} />{item.pix_qr_payload && item.payment_status !== 'PAGO' ? <View style={s.pixBox}><View style={s.qr}><Text style={s.qrText}>PIX</Text><Text style={s.qrText}>####</Text><Text style={s.qrText}>####</Text></View><Text style={s.small}>PIX copia e cola</Text><Text style={s.body}>{item.pix_qr_payload}</Text></View> : null}{item.boleto_digitable_line && item.payment_status !== 'PAGO' ? <View style={s.pixBox}><Text style={s.small}>Linha digitavel do boleto</Text><Text style={s.body}>{item.boleto_digitable_line}</Text><Info label="Vencimento" value={when(item.boleto_due_date)} /></View> : null}</Card>)}{!rows.length ? <Empty text="Nenhum pagamento encontrado." /> : null}</View>;
-  }
-
-  function Plans() {
-    const info = data.plans || { plans: [], subscription: null, usage: {} };
-    const active = info.subscription?.id;
-    const used = user.role === 'CLIENTE' ? info.usage?.requests_count : info.usage?.services_count;
-    const billings = info.billings || [];
-    return <View style={s.stack}><Title title="Planos" subtitle="Inclui plano gratuito e planos pagos para cliente ou prestador." />{info.subscription ? <Card><Text style={s.cardTitle}>Atual: {info.subscription.name}</Text><Text style={s.body}>{info.subscription.description}</Text><Text style={s.small}>Uso atual: {Number(used || 0)}</Text></Card> : null}{(info.plans || []).map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.muted}>{item.description}</Text></View><Badge tone={Number(item.monthly_price || 0) === 0 ? 'success' : 'primary'}>{Number(item.monthly_price || 0) === 0 ? 'Grátis' : brl(item.monthly_price)}</Badge></View><Info label="Comissão" value={`${Number(item.commission_rate || 0).toFixed(1)}%`} />{item.max_services !== null ? <Info label="Limite serviços" value={String(item.max_services)} /> : null}{item.max_requests_per_month !== null ? <Info label="Solicitações/mês" value={String(item.max_requests_per_month)} /> : null}<Button variant={active === item.id ? 'soft' : 'primary'} disabled={active === item.id} onPress={() => subscribe(item.id)}>{active === item.id ? 'Plano ativo' : 'Assinar'}</Button></Card>)}</View>;
-  }
-
-  function Boletos() {
-    const serviceRows = (data.requests || []).filter((item) => item.payment_method === 'BOLETO' && item.boleto_digitable_line);
-    const planRows = user.role === 'ADMIN' ? (data.planBilling || []) : (data.plans?.billings || []);
-    const total = [...serviceRows, ...planRows].reduce((sum, item) => sum + Number(item.amount || item.total_amount || 0), 0);
-    return <View style={s.stack}><Title title="Boletos" subtitle="Todas as cobranças de serviços e planos em um so lugar." /><Card><Text style={s.cardTitle}>Resumo</Text><Info label="Total" value={brl(total)} /><Info label="Pendentes" value={String([...serviceRows, ...planRows].filter((item) => (item.payment_status || item.status) === 'PENDENTE').length)} /></Card>{serviceRows.length ? <Text style={s.sectionTitle}>Boletos de serviços</Text> : null}{serviceRows.map((item) => <Card key={`service-${item.id}`}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>Boleto do serviço</Text></View><Badge>{labelStatus(item.payment_status)}</Badge></View><Info label="Valor" value={brl(item.total_amount)} /><Info label="Vencimento" value={valueOr(item.boleto_due_date)} /><Text style={s.small}>Linha digitavel: {valueOr(item.boleto_digitable_line)}</Text>{item.payment_status !== 'PAGO' && user.role === 'CLIENTE' ? <Button variant="primary" onPress={() => confirmPix(item.id)}>Confirmar boleto</Button> : null}</Card>)}{planRows.length ? <Text style={s.sectionTitle}>Boletos de planos</Text> : null}{planRows.map((item) => <Card key={`plan-${item.id}`}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.plan_name}</Text><Text style={s.muted}>{user.role === 'ADMIN' ? item.user_name : 'Assinatura do plano'}</Text></View><Badge>{labelStatus(item.status)}</Badge></View><Info label="Valor" value={brl(item.amount)} /><Info label="Vencimento" value={valueOr(item.due_date)} /><Text style={s.small}>Linha digitavel: {valueOr(item.digitable_line)}</Text><Text style={s.small}>Código de barras: {valueOr(item.boleto_code)}</Text></Card>)}{!serviceRows.length && !planRows.length ? <Empty text="Nenhum boleto encontrado." /> : null}</View>;
-  }
-
-  function ProviderServices() {
-    const rows = data.services || [];
-    const cats = data.categories || [];
-    const set = (field, value) => setServiceForm((cur) => ({ ...cur, [field]: value }));
-    return <View style={s.stack}><Title title="Meus serviços" subtitle="Cadastre, pause e acompanhe seus serviços." /><Card><Text style={s.cardTitle}>Novo serviço</Text><Field label="Categoria ID" value={serviceForm.categoryId} onChangeText={(v) => set('categoryId', v)} placeholder={cats[0] ? `${cats[0].id} - ${cats[0].name}` : 'ID'} keyboardType="numeric" /><Field label="Titulo" value={serviceForm.title} onChangeText={(v) => set('title', v)} /><Field label="Descrição" value={serviceForm.description} onChangeText={(v) => set('description', v)} multiline /><View style={s.twoCols}><Field label="Preço" value={serviceForm.price} onChangeText={(v) => set('price', v)} keyboardType="decimal-pad" /><Field label="Minutos" value={serviceForm.durationMinutes} onChangeText={(v) => set('durationMinutes', v)} keyboardType="numeric" /></View><Text style={s.small}>Categorias: {cats.map((item) => `${item.id}-${item.name}`).join(', ')}</Text><Button variant="primary" onPress={saveService}>Cadastrar</Button></Card>{rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.category_name}</Text></View><Badge tone={item.status === 'ATIVO' ? 'success' : 'neutral'}>{labelStatus(item.status)}</Badge></View><Text style={s.body}>{item.description}</Text><Info label="Preço" value={brl(item.price)} /><Button variant="soft" onPress={() => toggleService(item)}>{item.status === 'ATIVO' ? 'Pausar' : 'Ativar'}</Button></Card>)}</View>;
-  }
-
-  function ProviderOverview() {
-    const requests = data.requests || [];
-    const services = data.services || [];
-    const balance = data.payouts?.balance || {};
-    const active = requests.filter((item) => ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(item.status));
-    const done = requests.filter((item) => item.status === 'CONCLUIDO');
-    const net = requests.reduce((sum, item) => sum + Number(item.provider_amount || 0), 0);
-    const next = active.filter((item) => item.scheduled_at).sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at))[0];
-    return <View style={s.stack}><Title title="Resumo do prestador" subtitle="Atendimentos, receita e próximos passos." /><View style={s.metricGrid}><Metric label="Serviços ativos" value={String(services.filter((item) => item.status === 'ATIVO').length)} /><Metric label="Em andamento" value={String(active.length)} /><Metric label="Receita líquida" value={brl(net)} tone="success" /><Metric label="Saldo" value={brl(balance.available_amount)} tone="success" /></View><Card><Text style={s.cardTitle}>{next ? 'Próximo cliente' : 'Pronto para receber pedidos'}</Text><Text style={s.body}>{next ? `${next.client_name} - ${next.service_title}` : 'Mantenha seus serviços ativos e acompanhe oportunidades pelo painel.'}</Text>{next ? <Info label="Quando" value={when(next.scheduled_at)} /> : null}<View style={s.actions}><Button variant="primary" onPress={() => setView('requests')}>Solicitações</Button><Button variant="soft" onPress={() => setView(done.length ? 'finance' : 'services')}>{done.length ? 'Financeiro' : 'Serviços'}</Button></View></Card></View>;
-  }
-
-  function ProviderGoals() {
-    const requests = data.requests || [];
-    const services = data.services || [];
-    const completed = requests.filter((item) => item.status === 'CONCLUIDO').length;
-    const revenue = requests.reduce((sum, item) => sum + Number(item.provider_amount || 0), 0);
-    const activeServices = services.filter((item) => item.status === 'ATIVO').length;
-    const cards = [
-      ['Concluir 10 atendimentos', completed, 10, 'requests'],
-      ['Alcancar R$ 2.000 líquidos', revenue, 2000, 'finance'],
-      ['Manter 3 serviços ativos', activeServices, 3, 'services']
-    ];
-    return <View style={s.stack}><Title title="Metas" subtitle="Acompanhe progresso comercial no celular." />{cards.map(([title, current, target, nextView]) => <Card key={title}><Text style={s.cardTitle}>{title}</Text><Info label="Progresso" value={`${Number(current).toFixed(current > 20 ? 2 : 0)} de ${target}`} /><View style={s.progress}><View style={[s.progressFill, { width: `${Math.min(100, (Number(current || 0) / Number(target || 1)) * 100)}%` }]} /></View><Button variant="soft" onPress={() => setView(nextView)}>Abrir</Button></Card>)}</View>;
-  }
-
-  function ProviderPricing() {
-    const services = data.services || [];
-    const requests = data.requests || [];
-    return <View style={s.stack}><Title title="Precificação" subtitle="Compare demanda, receita e sugestão de preço." />{services.length ? services.map((service) => {
-      const serviceRequests = requests.filter((item) => item.service_id === service.id || item.service_title === service.title);
-      const revenue = serviceRequests.reduce((sum, item) => sum + Number(item.provider_amount || 0), 0);
-      const demand = serviceRequests.length;
-      const suggested = Number(service.price || 0) * (demand >= 5 ? 1.12 : demand <= 1 ? 0.95 : 1);
-      return <Card key={service.id}><Text style={s.cardTitle}>{service.title}</Text><Text style={s.muted}>{service.category_name}</Text><View style={s.metricGrid}><Stat label="Atual" value={brl(service.price)} /><Stat label="Sugerido" value={brl(suggested)} tone="success" /><Stat label="Pedidos" value={String(demand)} /><Stat label="Receita" value={brl(revenue)} /></View><Text style={s.small}>{demand >= 5 ? 'Boa demanda: pode testár reajuste.' : demand <= 1 ? 'Baixa demanda: revise descrição ou oferta.' : 'Preço em faixa saudavel.'}</Text></Card>;
-    }) : <Empty text="Cadastre serviços para analisar precificação." />}</View>;
-  }
-
-  function ProviderClients() {
-    const clients = Object.values((data.requests || []).reduce((acc, item) => {
-      const key = item.client_name || 'Cliente';
-      acc[key] = acc[key] || { name: key, requests: 0, completed: 0, pending: 0, revenue: 0, lastDate: item.scheduled_at || item.created_at, services: new Set() };
-      acc[key].requests += 1;
-      acc[key].completed += item.status === 'CONCLUIDO' ? 1 : 0;
-      acc[key].pending += ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(item.status) ? 1 : 0;
-      acc[key].revenue += Number(item.provider_amount || 0);
-      acc[key].services.add(item.service_title);
-      if (new Date(item.scheduled_at || item.created_at || 0) > new Date(acc[key].lastDate || 0)) acc[key].lastDate = item.scheduled_at || item.created_at;
-      return acc;
-    }, {})).map((item) => ({ ...item, services: Array.from(item.services) })).sort((a, b) => b.revenue - a.revenue);
-    const visible = clients.filter((item) => providerClientFilter === 'RECORRENTES' ? item.requests > 1 : providerClientFilter === 'PENDENTES' ? item.pending > 0 : true);
-    return <View style={s.stack}><Title title="Clientes" subtitle="Carteira, recorrência e valor por cliente." /><View style={s.chips}>{['TODOS', 'RECORRENTES', 'PENDENTES'].map((item) => <Chip key={item} active={providerClientFilter === item} onPress={() => setProviderClientFilter(item)}>{item === 'TODOS' ? 'Todos' : item === 'RECORRENTES' ? 'Recorrentes' : 'Pendentes'}</Chip>)}</View>{visible.length ? visible.map((item) => <Card key={item.name}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.muted}>{item.services.slice(0, 3).join(', ') || 'Sem serviço informado'}</Text><View style={s.metricGrid}><Stat label="Pedidos" value={String(item.requests)} /><Stat label="Concluídos" value={String(item.completed)} /><Stat label="Pendentes" value={String(item.pending)} tone={item.pending ? 'warning' : 'success'} /><Stat label="Receita" value={brl(item.revenue)} tone="success" /></View><Info label="Último atendimento" value={when(item.lastDate)} /></Card>) : <Empty text="Nenhum cliente neste filtro." />}</View>;
-  }
-
-  function ProviderFinance() {
-    const rows = data.requests || [];
-    const balance = data.payouts?.balance || {};
-    const gross = rows.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
-    const fees = rows.reduce((sum, item) => sum + Number(item.platform_fee || 0), 0);
-    const net = rows.reduce((sum, item) => sum + Number(item.provider_amount || 0), 0);
-    return <View style={s.stack}><Title title="Financeiro" subtitle="Saldo disponível, taxas e repasses do prestador." /><View style={s.metricGrid}><Metric label="Disponível" value={brl(balance.available_amount)} tone="success" /><Metric label="Taxa pendente" value={brl(balance.pending_fee_amount)} tone="warning" /><Metric label="Líquido" value={brl(net)} /><Metric label="Taxas" value={brl(fees)} /></View><Card><Text style={s.cardTitle}>Resumo</Text><Info label="Volume bruto" value={brl(gross)} /><Info label="Repasse" value={brl(net)} /><Info label="Taxa plataforma" value={brl(fees)} /></Card>{rows.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.service_title}</Text><Info label="Cliente" value={item.client_name} /><Info label="Pagamento" value={`${payLabel(item.payment_method)} - ${labelStatus(item.payment_status)}`} /><Info label="Taxa" value={brl(item.platform_fee)} /><Info label="Você recebe" value={brl(item.provider_amount)} /></Card>)}</View>;
-  }
-
-  function Payouts() {
-    const rows = data.payouts?.withdrawals || [];
-    const set = (field, value) => setPayout((cur) => ({ ...cur, [field]: value }));
-    return <View style={s.stack}><Title title="Saques" subtitle="Cadastre PIX ou conta bancária e solicite retirada." /><Card><Text style={s.cardTitle}>Conta de saque</Text><View style={s.chips}><Chip active={payout.payoutMethod === 'PIX'} onPress={() => set('payoutMethod', 'PIX')}>PIX</Chip><Chip active={payout.payoutMethod === 'CONTA_BANCARIA'} onPress={() => set('payoutMethod', 'CONTA_BANCARIA')}>Conta</Chip></View>{payout.payoutMethod === 'PIX' ? <Field label="Chave PIX" value={payout.pixKey} onChangeText={(v) => set('pixKey', v)} /> : <><Field label="Banco" value={payout.bankName} onChangeText={(v) => set('bankName', v)} /><View style={s.twoCols}><Field label="Agencia" value={payout.agency} onChangeText={(v) => set('agency', v)} /><Field label="Conta" value={payout.accountNumber} onChangeText={(v) => set('accountNumber', v)} /></View></>}<Field label="Titular" value={payout.holderName} onChangeText={(v) => set('holderName', v)} /><Field label="Documento" value={payout.document} onChangeText={(v) => set('document', v)} /><Button variant="primary" onPress={savePayout}>Salvar conta</Button></Card><Card><Text style={s.cardTitle}>Solicitar saque</Text><Field label="Valor" value={withdrawAmount} onChangeText={setWithdrawAmount} keyboardType="decimal-pad" /><Button variant="primary" onPress={withdraw}>Sacar</Button></Card>{rows.map((item) => <Card key={item.id}><View style={s.cardHead}><Text style={s.cardTitle}>{brl(item.amount)}</Text><Badge>{labelStatus(item.status)}</Badge></View><Info label="Método" value={item.method === 'PIX' ? 'PIX' : 'Conta bancária'} /><Info label="Solicitado" value={when(item.created_at)} /></Card>)}</View>;
-  }
-
-  function Reviews() {
-    const rows = data.reviews || [];
-    return <View style={s.stack}><Title title="Avaliações" subtitle="Feedbacks recebidos dos clientes." />{rows.length ? rows.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{`Nota ${Number(item.rating || 0).toFixed(1)}/5`}</Text><Text style={s.body}>{valueOr(item.comment, 'Sem comentario')}</Text><Text style={s.small}>{item.client_name} - {item.service_title}</Text></Card>) : <Empty text="Ainda não há avaliações." />}</View>;
-  }
-
-  function Agenda() {
-    const rows = (data.requests || []).filter((item) => item.status !== 'CANCELADO');
-    return <View style={s.stack}><Title title="Agenda" subtitle="Serviços programados por data e endereço." />{rows.length ? rows.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.service_title}</Text><Info label="Cliente" value={item.client_name} /><Info label="Quando" value={when(item.scheduled_at)} /><Info label="Endereço" value={valueOr(item.address)} /><Badge>{labelStatus(item.status)}</Badge></Card>) : <Empty text="Agenda vazia." />}</View>;
-  }
-
-  function Security() {
-    const me = security.me || {};
-    const account = me.user || {};
-    const admin = security.admin || {};
-    const stats = admin.stats || {};
-    const events = me.events || [];
-    const sessions = me.sessions || [];
-    const recentEvents = admin.recentEvents || [];
-    const setPass = (field, value) => setPasswordForm((current) => ({ ...current, [field]: value }));
-
-    return (
-      <View style={s.stack}>
-        <Title title="Segurança" subtitle="Senha, últimos acessos e verificações da conta." />
-        <View style={s.metricGrid}>
-          <Metric label="Tentativas" value={String(account.failed_login_attempts || 0)} tone={account.failed_login_attempts ? 'warning' : 'success'} />
-          <Metric label="Status" value={labelStatus(account.status)} tone={account.status === 'ATIVO' ? 'success' : 'warning'} />
-        </View>
-        <Card>
-          <Text style={s.cardTitle}>Minha conta</Text>
-          <Info label="Último login" value={when(account.last_login_at)} />
-          <Info label="Senha alterada" value={when(account.password_changed_at)} />
-          {(me.recommendations || []).map((item) => <Text key={item} style={s.body}>{item}</Text>)}
-        </Card>
-        <Card>
-          <View style={s.cardHead}>
-            <Text style={s.cardTitle}>Sessões e dispositivos</Text>
-            <Badge tone="primary">{`${sessions.filter((item) => !item.revoked_at).length} ativa(s)`}</Badge>
-          </View>
-          {sessions.slice(0, 4).map((item) => (
-            <View key={item.id} style={s.sessionRow}>
-              <View style={s.fill}>
-                <Text style={s.body}>{item.current ? 'Dispositivo atual' : 'Outro acesso'}</Text>
-                <Text style={s.small}>{valueOr(item.ip_address)} - {when(item.last_seen_at)}</Text>
-              </View>
-              <Badge tone={item.revoked_at ? 'warning' : 'success'}>{item.revoked_at ? 'Encerrada' : 'Ativa'}</Badge>
-            </View>
-          ))}
-          {!sessions.length ? <Text style={s.small}>Nenhuma sessão registrada.</Text> : null}
-          <Button variant="soft" onPress={revokeOtherSessions}>Encerrar outras sessões</Button>
-        </Card>
-        <Card>
-          <Text style={s.cardTitle}>Alterar senha</Text>
-          <Field label="Senha atual" value={passwordForm.currentPassword} onChangeText={(v) => setPass('currentPassword', v)} secureTextEntry />
-          <Field label="Nova senha" value={passwordForm.newPassword} onChangeText={(v) => setPass('newPassword', v)} secureTextEntry />
-          <Field label="Confirmar nova senha" value={passwordForm.confirmPassword} onChangeText={(v) => setPass('confirmPassword', v)} secureTextEntry />
-          <Text style={s.small}>Use 8 caracteres com maiúscula, minúscula e número.</Text>
-          <Button variant="primary" onPress={changePassword}>Alterar senha</Button>
-        </Card>
-        <Text style={s.sectionTitle}>Eventos recentes</Text>
-        {events.length ? events.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{securityEventLabel(item.event_type)}</Text><Info label="Risco" value={item.severity} /><Info label="IP" value={valueOr(item.ip_address)} /><Info label="Quando" value={when(item.created_at)} /></Card>) : <Empty text="Nenhum evento registrado." />}
-        {user.role === 'ADMIN' ? (
-          <>
-            <Text style={s.sectionTitle}>Plataforma</Text>
-            <View style={s.metricGrid}>
-              <Metric label="Bloqueados" value={String(stats.blocked_users || 0)} />
-              <Metric label="Bloqueio temp." value={String(stats.locked_users || 0)} />
-              <Metric label="Falhas" value={String(stats.users_with_failed_attempts || 0)} tone="warning" />
-              <Metric label="Senhas antigas" value={String(stats.stale_passwords || 0)} tone="warning" />
-            </View>
-            {recentEvents.slice(0, 10).map((item) => <Card key={item.id}><Text style={s.cardTitle}>{securityEventLabel(item.event_type)}</Text><Text style={s.muted}>{item.user_name || item.user_email || item.ip_address || 'Sistema'}</Text><Info label="Risco" value={item.severity} /><Info label="Quando" value={when(item.created_at)} /></Card>)}
-          </>
-        ) : null}
-      </View>
-    );
-  }
-
-  function Verification() {
-    const rows = data.verifications || [];
-    const set = (field, value) => setVerificationForm((current) => ({ ...current, [field]: value }));
-
-    if (user.role === 'CLIENTE') {
-      return <View style={s.stack}><Title title="Verificação" subtitle="Disponível para prestadores." /><Empty text="Clientes não precisam de verificação documental." /></View>;
-    }
-
-    return (
-      <View style={s.stack}>
-        <Title title={user.role === 'ADMIN' ? 'Verificações' : 'Minha verificação'} subtitle={user.role === 'ADMIN' ? 'Aprove ou recuse documentos de prestadores.' : 'Envie seus dados para análise da administração.'} />
-        {user.role === 'PRESTADOR' ? (
-          <Card>
-            <Text style={s.cardTitle}>Enviar documentação</Text>
-            <Text style={s.label}>Tipo</Text>
-            <View style={s.chips}>{['CPF', 'CNPJ', 'MEI', 'OUTRO'].map((item) => <Chip key={item} active={verificationForm.documentType === item} onPress={() => set('documentType', item)}>{item}</Chip>)}</View>
-            <Field label="Número" value={verificationForm.documentNumber} onChangeText={(v) => set('documentNumber', v)} />
-            <Field label="Link do documento" value={verificationForm.documentUrl} onChangeText={(v) => set('documentUrl', v)} placeholder="https://..." />
-            <Field label="Observações" value={verificationForm.notes} onChangeText={(v) => set('notes', v)} multiline />
-            <Button variant="primary" onPress={submitVerification}>Enviar para análise</Button>
-          </Card>
-        ) : (
-          <Card>
-            <Text style={s.cardTitle}>Observação da análise</Text>
-            <Field label="Mensagem" value={verificationForm.reviewNote} onChangeText={(v) => set('reviewNote', v)} multiline />
-          </Card>
-        )}
-        {rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{user.role === 'ADMIN' ? item.provider_name : `${item.document_type} ${item.document_number}`}</Text><Text style={s.muted}>{item.notes || item.review_note || item.provider_email || 'Sem observações'}</Text></View><Badge tone={item.status === 'APROVADO' ? 'success' : item.status === 'RECUSADO' ? 'danger' : 'warning'}>{labelStatus(item.status)}</Badge></View><Info label="Criado" value={when(item.created_at)} />{user.role === 'ADMIN' && item.status === 'PENDENTE' ? <View style={s.actions}><Button variant="primary" onPress={() => reviewVerification(item, 'APROVADO')}>Aprovar</Button><Button variant="danger" onPress={() => reviewVerification(item, 'RECUSADO')}>Recusar</Button></View> : null}</Card>) : <Empty text="Nenhuma verificação encontrada." />}
-      </View>
-    );
-  }
-
-  function Profile() {
-    const set = (field, value) => setProfile((cur) => ({ ...cur, [field]: value }));
-    return <View style={s.stack}><Title title="Meu perfil" subtitle="Edite seus dados pelo app." /><Card><Field label="Nome" value={profile.name} onChangeText={(v) => set('name', v)} /><Field label="Email" value={profile.email} onChangeText={(v) => set('email', v)} keyboardType="email-address" /><Field label="Telefone" value={profile.phone} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" /><View style={s.twoCols}><Field label="Cidade" value={profile.city} onChangeText={(v) => set('city', v)} /><Field label="UF" value={profile.state} onChangeText={(v) => set('state', v)} /></View>{user.role === 'CLIENTE' ? <Field label="Endereço" value={profile.address} onChangeText={(v) => set('address', v)} /> : null}{user.role === 'PRESTADOR' ? <Field label="Documento" value={profile.document} onChangeText={(v) => set('document', v)} /> : null}{user.role === 'PRESTADOR' ? <Field label="Bio" value={profile.bio} onChangeText={(v) => set('bio', v)} multiline /> : null}<Button variant="primary" onPress={saveProfile}>Salvar perfil</Button></Card></View>;
-  }
 
   function AdminOverview() {
     const o = data.overview || {};
@@ -1237,11 +878,95 @@ export default function App() {
         <Card>
           <Text style={s.cardTitle}>Financeiro</Text>
           <Info label="Volume bruto" value={brl(requests.gross_volume)} />
+          <Info label="Descontos promocionais" value={brl(requests.promotional_discounts)} />
           <Info label="Receita plataforma" value={brl(requests.platform_revenue)} />
           <Info label="Repasse prestadores" value={brl(requests.provider_payable)} />
           <Info label="Pago" value={`${String(payments.paid || 0)} pedidos - ${brl(payments.paid_amount)}`} />
           <Info label="Pendente" value={`${String(payments.pending || 0)} pedidos - ${brl(payments.pending_amount)}`} />
         </Card>
+      </View>
+    );
+  }
+
+  function AdminSystemHealth() {
+    const health = data.systemHealth || {};
+    const queues = health.queues || {};
+    const security24h = health.security24h || {};
+    const integrations = health.integrations || {};
+    const uptime = Number(health.application?.uptimeSeconds || 0);
+    const uptimeLabel = uptime >= 86400
+      ? `${Math.floor(uptime / 86400)}d ${Math.floor((uptime % 86400) / 3600)}h`
+      : uptime >= 3600
+        ? `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}min`
+        : `${Math.floor(uptime / 60)}min`;
+
+    return (
+      <View style={s.stack}>
+        <Title title="Saúde do sistema" subtitle="Diagnóstico da infraestrutura e das filas operacionais." />
+        <Card>
+          <View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>Plataforma operacional</Text><Text style={s.muted}>Atualizado em {when(health.generatedAt)}</Text></View><Badge tone="success">ATIVO</Badge></View>
+        </Card>
+        <View style={s.metricGrid}>
+          <Metric label="API ativa" value={uptimeLabel} />
+          <Metric label="Memória" value={`${Number(health.application?.memoryMb || 0)} MB`} />
+          <Metric label="Sessões" value={String(health.sessions?.active || 0)} />
+          <Metric label="Migrações" value={String(health.migrations?.applied || 0)} tone="success" />
+        </View>
+        <Card><Text style={s.cardTitle}>Infraestrutura</Text><Info label="Banco" value={valueOr(health.database?.database_name)} /><Info label="Versão SQL" value={valueOr(health.database?.version)} /><Info label="TLS do banco" value={health.database?.tls_enabled ? (health.database?.tls_verify_certificate ? 'Ativo e verificado' : 'Ativo sem verificar certificado') : 'Desativado'} /><Info label="Node.js" value={valueOr(health.application?.nodeVersion)} /><Info label="Última migração" value={when(health.migrations?.last_applied_at)} /></Card>
+        <Card><Text style={s.cardTitle}>Segurança nas últimas 24h</Text><Info label="Alertas" value={String(security24h.alerts || 0)} /><Info label="Avisos" value={String(security24h.warnings || 0)} /><Info label="Eventos" value={String(security24h.total || 0)} /></Card>
+        <Card><Text style={s.cardTitle}>Filas operacionais</Text><Info label="Atendimentos ativos" value={String(queues.active_requests || 0)} /><Info label="Pagamentos pendentes" value={String(queues.pending_payments || 0)} /><Info label="Chamados abertos" value={String(queues.open_tickets || 0)} /><Info label="Saques / verificações" value={`${String(queues.pending_withdrawals || 0)} / ${String(queues.pending_verifications || 0)}`} /></Card>
+        <Card><Text style={s.cardTitle}>Integrações</Text><Info label="Pagamentos" value={valueOr(integrations.payment_provider, 'DEMO')} /><Info label="Email" value={valueOr(integrations.email_provider, 'DISABLED')} /><Info label="Push" value={valueOr(integrations.push_provider, 'DISABLED')} /></Card>
+      </View>
+    );
+  }
+
+  function AdminPromotions() {
+    const rows = data.promotions || [];
+    const set = (field, value) => setPromotionForm((current) => ({ ...current, [field]: value }));
+
+    const save = async () => {
+      try {
+        const result = await signed('/promotions', { method: 'POST', body: promotionForm });
+        setPromotionForm({ code: '', description: '', discountType: 'PERCENTUAL', discountValue: '', minimumOrderValue: '0', maximumDiscount: '', usageLimit: '', perUserLimit: '1', startsAt: '', endsAt: '', isActive: true });
+        notice(result.message);
+        await loadData();
+      } catch (error) { notice(error.message); }
+    };
+
+    const toggle = async (item) => {
+      try {
+        const result = await signed(`/promotions/${item.id}`, {
+          method: 'PATCH',
+          body: {
+            code: item.code, description: item.description, discountType: item.discount_type, discountValue: item.discount_value,
+            minimumOrderValue: item.minimum_order_value, maximumDiscount: item.maximum_discount, usageLimit: item.usage_limit,
+            perUserLimit: item.per_user_limit, startsAt: item.starts_at, endsAt: item.ends_at, isActive: !item.is_active
+          }
+        });
+        notice(result.message);
+        await loadData();
+      } catch (error) { notice(error.message); }
+    };
+
+    const uses = rows.reduce((sum, item) => sum + Number(item.redemptions_count || 0), 0);
+    const granted = rows.reduce((sum, item) => sum + Number(item.granted_discount || 0), 0);
+    return (
+      <View style={s.stack}>
+        <Title title="Cupons e campanhas" subtitle="Crie descontos com limites e períodos controlados." />
+        <View style={s.metricGrid}><Metric label="Ativos" value={String(rows.filter((item) => item.is_active).length)} /><Metric label="Utilizações" value={String(uses)} /><Metric label="Concedido" value={brl(granted)} tone="success" /></View>
+        <Card>
+          <Text style={s.cardTitle}>Nova campanha</Text>
+          <Field label="Código" value={promotionForm.code} onChangeText={(value) => set('code', value.toUpperCase())} placeholder="BEMVINDO20" autoCapitalize="characters" />
+          <Field label="Descrição" value={promotionForm.description} onChangeText={(value) => set('description', value)} />
+          <Text style={s.label}>Tipo de desconto</Text><View style={s.chips}><Chip active={promotionForm.discountType === 'PERCENTUAL'} onPress={() => set('discountType', 'PERCENTUAL')}>Percentual</Chip><Chip active={promotionForm.discountType === 'FIXO'} onPress={() => set('discountType', 'FIXO')}>Valor fixo</Chip></View>
+          <View style={s.twoCols}><Field label="Desconto" value={promotionForm.discountValue} onChangeText={(value) => set('discountValue', value)} keyboardType="decimal-pad" /><Field label="Pedido mínimo" value={promotionForm.minimumOrderValue} onChangeText={(value) => set('minimumOrderValue', value)} keyboardType="decimal-pad" /></View>
+          <View style={s.twoCols}><Field label="Teto" value={promotionForm.maximumDiscount} onChangeText={(value) => set('maximumDiscount', value)} keyboardType="decimal-pad" /><Field label="Limite total" value={promotionForm.usageLimit} onChangeText={(value) => set('usageLimit', value)} keyboardType="number-pad" /></View>
+          <Field label="Limite por cliente" value={promotionForm.perUserLimit} onChangeText={(value) => set('perUserLimit', value)} keyboardType="number-pad" />
+          <Chip active={promotionForm.isActive} onPress={() => set('isActive', !promotionForm.isActive)}>Campanha ativa</Chip>
+          <Button variant="primary" onPress={save}>Criar campanha</Button>
+        </Card>
+        <Text style={s.sectionTitle}>Campanhas cadastradas</Text>
+        {rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.code}</Text><Text style={s.muted}>{item.description}</Text></View><Badge tone={item.is_active ? 'success' : 'neutral'}>{item.is_active ? 'Ativo' : 'Pausado'}</Badge></View><Info label="Desconto" value={item.discount_type === 'FIXO' ? brl(item.discount_value) : `${Number(item.discount_value).toFixed(2)}%`} /><Info label="Usos" value={String(item.redemptions_count || 0)} /><Info label="Concedido" value={brl(item.granted_discount)} /><Button variant="soft" onPress={() => toggle(item)}>{item.is_active ? 'Pausar' : 'Ativar'}</Button></Card>) : <Empty text="Nenhuma campanha cadastrada." />}
       </View>
     );
   }
@@ -1257,238 +982,125 @@ export default function App() {
     return <View style={s.stack}><Title title="Simulador" subtitle="Projecao rapida de crescimento comercial." /><View style={s.metricGrid}><Metric label="MRR atual" value={brl(currentMrr)} /><Metric label="MRR projetado" value={brl(currentMrr + extraMrr)} tone="success" /><Metric label="Volume atual" value={brl(gross)} /><Metric label="Novos assinantes" value={String(projectedProviders + projectedClients)} /></View><Card><Text style={s.cardTitle}>Cenario padrao</Text><Text style={s.body}>Considera 5 novos prestadores no plano médio de R$ 79,90 e 20 clientes pagos no plano médio de R$ 19,90.</Text><Info label="Incremento mensal" value={brl(extraMrr)} /></Card></View>;
   }
 
-  function AdminReports() {
-    const cards = [
-      ['Usuários', data.users || [], 'Contas cadastradas'],
-      ['Operação', data.requests || [], 'Solicitações registradas'],
-      ['Transações', data.transactions || [], 'Lancamentos financeiros'],
-      ['Boletos', data.planBilling || [], 'Cobranças de planos'],
-      ['Saques', data.withdrawals || [], 'Retiradas solicitadas'],
-      ['Planos', data.planSummary?.plans || [], 'Planos comerciais']
-    ];
-    const totalRows = cards.reduce((sum, [, rows]) => sum + rows.length, 0);
-    return <View style={s.stack}><Title title="Relatórios" subtitle="Resumo das bases gerenciais disponíveis no app." /><View style={s.metricGrid}><Metric label="Bases" value={String(cards.length)} /><Metric label="Registros" value={String(totalRows)} tone="success" /></View>{cards.map(([title, rows, detail]) => <Card key={title}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{title}</Text><Text style={s.muted}>{detail}</Text></View><Badge tone={rows.length ? 'primary' : 'neutral'}>{String(rows.length)}</Badge></View></Card>)}</View>;
-  }
-
-  function AdminAudit() {
-    const users = data.users || [];
-    const requests = data.requests || [];
-    const withdrawals = data.withdrawals || [];
-    const billings = data.planBilling || [];
-    const lateRequests = requests.filter((item) => item.scheduled_at && new Date(item.scheduled_at).getTime() < Date.now() && ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(item.status));
-    const pendingPayments = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE');
-    const overdueBillings = billings.filter((item) => item.due_date && new Date(item.due_date).getTime() < Date.now() && item.status === 'PENDENTE');
-    const missingProfiles = users.filter((item) => !item.phone || !item.city || !item.state);
-    const unverified = users.filter((item) => item.role === 'PRESTADOR' && !item.is_verified);
-    const pendingWithdrawals = withdrawals.filter((item) => ['SOLICITADO', 'PROCESSANDO'].includes(item.status));
-    const checks = [
-      ['Atendimentos atrasados', lateRequests.length, 'operations'],
-      ['Pagamentos pendentes', pendingPayments.length, 'finance'],
-      ['Boletos vencidos', overdueBillings.length, 'boletos'],
-      ['Perfis incompletos', missingProfiles.length, 'users'],
-      ['Prestadores sem verificação', unverified.length, 'users'],
-      ['Saques em fila', pendingWithdrawals.length, 'withdrawals']
-    ];
-    const score = Math.max(0, 100 - checks.reduce((sum, [, count]) => sum + Math.min(18, Number(count) * 3), 0));
-    return <View style={s.stack}><Title title="Auditoria" subtitle="Riscos operacionais, financeiros e cadastrais." /><Card><Text style={s.cardTitle}>Pontuação de controle</Text><Text style={s.heroTitle}>{score}%</Text><View style={s.progress}><View style={[s.progressFill, { width: `${score}%` }]} /></View><Text style={s.small}>{checks.filter(([, count]) => count > 0).length} area(s) exigem atenção.</Text></Card>{checks.map(([title, count, target]) => <Card key={title}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{title}</Text><Text style={s.muted}>{count ? 'Precisa de revisao' : 'Sem pendências'}</Text></View><Badge tone={count ? 'danger' : 'success'}>{String(count)}</Badge></View><Button variant="soft" onPress={() => setView(target)}>Abrir tela</Button></Card>)}<Text style={s.sectionTitle}>Atendimentos para revisar</Text>{lateRequests.slice(0, 5).map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.service_title}</Text><Info label="Cliente" value={valueOr(item.client_name)} /><Info label="Prestador" value={valueOr(item.provider_name)} /><Info label="Agendado" value={when(item.scheduled_at)} /></Card>)}{!lateRequests.length ? <Empty text="Nenhum atendimento atrasado." /> : null}</View>;
-  }
-
-  function AdminFinance() {
-    const rows = data.transactions || [];
-    const requests = data.requests || [];
-    const gross = requests.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
-    const fees = requests.reduce((sum, item) => sum + Number(item.platform_fee || 0), 0);
-    return <View style={s.stack}><Title title="Financeiro" subtitle="Pagamentos, taxas, repasses e transações." /><View style={s.metricGrid}><Metric label="Volume" value={brl(gross)} /><Metric label="Taxas" value={brl(fees)} tone="success" /></View>{rows.length ? rows.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.type}</Text><Info label="Valor" value={brl(item.amount)} /><Info label="Descrição" value={valueOr(item.description)} /><Info label="Data" value={when(item.created_at)} /></Card>) : <Empty text="Nenhuma transação financeira." />}</View>;
-  }
-
-  function AdminWithdrawals() {
-    const rows = data.withdrawals || [];
-    return <View style={s.stack}><Title title="Saques" subtitle="Retiradas solicitadas pelos prestadores." />{rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.provider_name}</Text><Text style={s.muted}>{item.method}</Text></View><Badge>{labelStatus(item.status)}</Badge></View><Info label="Valor" value={brl(item.amount)} /><Info label="Solicitado" value={when(item.created_at)} /></Card>) : <Empty text="Nenhum saque solicitado." />}</View>;
-  }
-
-  function AdminPlans() {
-    const summary = data.planSummary || { plans: [], totals: {} };
-    return <View style={s.stack}><Title title="Planos" subtitle="Planos comerciais, assinaturas e regras de cobrança." /><View style={s.metricGrid}><Metric label="Assinaturas" value={String(summary.totals?.active_subscriptions || 0)} /><Metric label="Receita mensal" value={brl(summary.totals?.monthly_recurring_revenue)} tone="success" /></View>{(summary.plans || []).map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.muted}>{valueOr(item.description, 'Sem descrição')}</Text><Info label="Público" value={roles[item.target_role] || item.target_role} /><Info label="Mensalidade" value={brl(item.monthly_price)} /><Info label="Comissão" value={`${Number(item.commission_rate || 0).toFixed(1)}%`} /><Info label="Multa por atraso" value={`${Number(item.late_fee_rate || 0).toFixed(1)}%`} /><Info label="Vencimento boleto" value={`${Number(item.billing_due_days || 0)} dia(s)`} /><Info label="Assinantes" value={String(item.active_subscriptions || 0)} /></Card>)}</View>;
-  }
-
-  function AdminUsers() {
-    const rows = data.users || [];
-    return <View style={s.stack}><Title title="Usuários" subtitle="Clientes, prestadores e administradores." />{rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.muted}>{item.email}</Text></View><Badge>{roles[item.role] || item.role}</Badge></View><Info label="Cidade" value={`${valueOr(item.city)} / ${valueOr(item.state)}`} /><Info label="Plano" value={valueOr(item.plan_name)} /><Info label="Status" value={labelStatus(item.status)} /></Card>)}</View>;
-  }
-
-  function AdminCategories() {
-    const rows = data.categories || [];
-    return <View style={s.stack}><Title title="Categorias" subtitle="Áreas disponíveis para os serviços." />{rows.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.body}>{valueOr(item.description, 'Sem descrição')}</Text></Card>)}</View>;
-  }
-
   function AdminOperations() {
     const rows = data.requests || [];
     return <View style={s.stack}><Title title="Operação" subtitle="Solicitações, pagamentos e status dos atendimentos." />{rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>{valueOr(item.client_name)} para {valueOr(item.provider_name)}</Text></View><Badge tone={item.status === 'CONCLUIDO' ? 'success' : item.status === 'CANCELADO' ? 'danger' : 'neutral'}>{labelStatus(item.status)}</Badge></View><Info label="Pagamento" value={`${payLabel(item.payment_method)} - ${labelStatus(item.payment_status)}`} /><Info label="Agendado" value={when(item.scheduled_at)} /><Info label="Valor" value={brl(item.total_amount)} /><Info label="Taxa" value={brl(item.platform_fee)} /></Card>) : <Empty text="Nenhuma solicitação encontrada." />}</View>;
   }
 
-  function RequestModal() {
-    if (!selected) return null;
-    const set = (field, value) => setRequestForm((cur) => ({ ...cur, [field]: value }));
-    return <Modal visible transparent animationType="slide" onRequestClose={() => setSelected(null)}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.modalBack}><View style={s.modal}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><Text style={s.title}>Solicitar serviço</Text><Text style={s.subtitle}>{selected.title} - {brl(selected.price)}</Text><Field label="Data e horário" value={requestForm.scheduledAt} onChangeText={(v) => set('scheduledAt', v)} placeholder="2026-09-10 14:00" /><Field label="Endereço" value={requestForm.address} onChangeText={(v) => set('address', v)} /><Field label="Observações" value={requestForm.notes} onChangeText={(v) => set('notes', v)} multiline /><Text style={s.label}>Forma de pagamento</Text><View style={s.chips}>{['PIX', 'BOLETO', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'DINHEIRO'].map((method) => <Chip key={method} active={requestForm.paymentMethod === method} onPress={() => set('paymentMethod', method)}>{payLabel(method)}</Chip>)}</View>{requestForm.paymentMethod.startsWith('CARTAO') ? <><Field label="Nome no cartão" value={requestForm.cardHolderName} onChangeText={(v) => set('cardHolderName', v)} /><Field label="Número" value={requestForm.cardNumber} onChangeText={(v) => set('cardNumber', v)} keyboardType="number-pad" /><View style={s.twoCols}><Field label="Validade" value={requestForm.cardExpiry} onChangeText={(v) => set('cardExpiry', v)} placeholder="12/30" /><Field label="CVV" value={requestForm.cardCvv} onChangeText={(v) => set('cardCvv', v)} keyboardType="number-pad" /></View></> : null}{requestForm.paymentMethod === 'PIX' ? <Text style={s.small}>Em testes, o pagamento PIX é confirmado manualmente na lista de solicitações.</Text> : null}{requestForm.paymentMethod === 'BOLETO' ? <Text style={s.small}>O boleto fica disponível na aba Boletos e pode ser confirmado no ambiente de teste.</Text> : null}{requestForm.paymentMethod === 'DINHEIRO' ? <Text style={s.small}>O cliente paga direto ao prestador e a taxa entra no financeiro do prestador.</Text> : null}<View style={s.actions}><Button variant="ghost" onPress={() => setSelected(null)}>Fechar</Button><Button variant="primary" onPress={createRequest}>Confirmar</Button></View></ScrollView></View></KeyboardAvoidingView></Modal>;
+  function OperationsCenter() {
+    const rows = data.operationsCenter || [];
+    const activeDisputes = rows.filter((item) => ['ABERTA', 'EM_ANALISE'].includes(item.dispute_status)).length;
+    const pendingSchedules = rows.filter((item) => item.reschedule_status === 'PENDENTE').length;
+    const set = (field, value) => setOperationForm((current) => ({ ...current, [field]: value }));
+    return (
+      <View style={s.stack}>
+        <Title title="Central de atendimentos" subtitle="Reagendamentos e contestações com histórico compartilhado." />
+        <View style={s.metricGrid}><Metric label="Atendimentos" value={String(rows.length)} /><Metric label="Reagendar" value={String(pendingSchedules)} tone={pendingSchedules ? 'warning' : 'success'} /><Metric label="Contestações" value={String(activeDisputes)} tone={activeDisputes ? 'danger' : 'success'} /></View>
+        {rows.length ? rows.map((item) => {
+          const pendingForMe = item.reschedule_status === 'PENDENTE' && Number(item.proposed_by) !== Number(user.id);
+          const activeForm = operationForm.requestId === item.id;
+          return (
+            <Card key={item.id}>
+              <View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>{user.role === 'CLIENTE' ? item.provider_name : user.role === 'PRESTADOR' ? item.client_name : `${item.client_name} e ${item.provider_name}`}</Text></View><Badge>{labelStatus(item.status)}</Badge></View>
+              <Info label="Agendado" value={when(item.scheduled_at)} /><Info label="Valor" value={brl(item.total_amount)} />
+              {item.reschedule_id ? <View style={s.callout}><Text style={s.calloutTitle}>Reagendamento: {labelStatus(item.reschedule_status)}</Text><Text style={s.muted}>{when(item.proposed_at)}</Text>{item.reschedule_reason ? <Text style={s.small}>{item.reschedule_reason}</Text> : null}</View> : null}
+              {pendingForMe ? <View style={s.actions}><Button variant="primary" onPress={() => runOperation(`/operations/reschedules/${item.reschedule_id}`, 'PATCH', { status: 'ACEITO' })}>Aceitar horário</Button><Button variant="danger" onPress={() => runOperation(`/operations/reschedules/${item.reschedule_id}`, 'PATCH', { status: 'RECUSADO' })}>Recusar</Button></View> : null}
+              {item.dispute_id ? <View style={s.callout}><Text style={s.calloutTitle}>{item.dispute_category}: {labelStatus(item.dispute_status)}</Text><Text style={s.muted}>{item.dispute_description}</Text>{item.dispute_resolution ? <Text style={s.small}>Resolução: {item.dispute_resolution}</Text> : null}</View> : null}
+              {user.role !== 'ADMIN' && ['SOLICITADO', 'ACEITO'].includes(item.status) ? <View style={s.actions}><Button variant="soft" onPress={() => setOperationForm({ requestId: item.id, mode: 'schedule', scheduledAt: '', reason: '', category: 'QUALIDADE', description: '', resolution: '' })}>Reagendar</Button>{!['ABERTA', 'EM_ANALISE'].includes(item.dispute_status) ? <Button variant="soft" onPress={() => setOperationForm({ requestId: item.id, mode: 'dispute', scheduledAt: '', reason: '', category: 'QUALIDADE', description: '', resolution: '' })}>Contestar</Button> : null}</View> : null}
+              {user.role === 'ADMIN' && item.dispute_id && ['ABERTA', 'EM_ANALISE'].includes(item.dispute_status) ? <Button variant="primary" onPress={() => setOperationForm({ requestId: item.id, disputeId: item.dispute_id, mode: 'resolve', scheduledAt: '', reason: '', category: 'QUALIDADE', description: '', resolution: '' })}>Analisar contestação</Button> : null}
+              {activeForm && operationForm.mode === 'schedule' ? <View style={s.formBlock}><Field label="Novo horário" value={operationForm.scheduledAt} onChangeText={(value) => set('scheduledAt', value)} placeholder="2026-10-20 14:00" /><Field label="Motivo" value={operationForm.reason} onChangeText={(value) => set('reason', value)} /><Button variant="primary" onPress={() => runOperation(`/operations/requests/${item.id}/reschedules`, 'POST', { scheduledAt: operationForm.scheduledAt, reason: operationForm.reason })}>Enviar proposta</Button></View> : null}
+              {activeForm && operationForm.mode === 'dispute' ? <View style={s.formBlock}><Text style={s.label}>Categoria</Text><View style={s.chips}>{['QUALIDADE', 'PAGAMENTO', 'ATRASO', 'CANCELAMENTO', 'CONDUTA', 'OUTRO'].map((value) => <Chip key={value} active={operationForm.category === value} onPress={() => set('category', value)}>{value}</Chip>)}</View><Field label="Descrição" value={operationForm.description} onChangeText={(value) => set('description', value)} multiline /><Button variant="primary" onPress={() => runOperation(`/operations/requests/${item.id}/disputes`, 'POST', { category: operationForm.category, description: operationForm.description })}>Abrir contestação</Button></View> : null}
+              {activeForm && operationForm.mode === 'resolve' ? <View style={s.formBlock}><Field label="Decisão administrativa" value={operationForm.resolution} onChangeText={(value) => set('resolution', value)} multiline /><View style={s.actions}><Button variant="soft" onPress={() => runOperation(`/operations/disputes/${operationForm.disputeId}`, 'PATCH', { status: 'EM_ANALISE', resolution: '' })}>Em análise</Button><Button variant="primary" onPress={() => runOperation(`/operations/disputes/${operationForm.disputeId}`, 'PATCH', { status: 'RESOLVIDA', resolution: operationForm.resolution })}>Resolver</Button></View></View> : null}
+            </Card>
+          );
+        }) : <Empty text="Nenhum atendimento encontrado." />}
+      </View>
+    );
   }
 
-  return <SafeAreaProvider><SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, { backgroundColor: c.bg }]}><StatusBar translucent={false} backgroundColor={c.bg} barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />{user && token ? <Shell /> : <Login />}</SafeAreaView></SafeAreaProvider>;
-}
+  function ProviderDirectoryMobile() {
+    const favorites = (data.favoriteProviders || []).map(Number);
+    if (providerDetail) {
+      const detail = providerDetail;
+      return <View style={s.stack}><Button variant="ghost" onPress={() => setProviderDetail(null)}>Voltar aos profissionais</Button><Title title={detail.provider.name} subtitle={`${valueOr(detail.provider.city)} - ${valueOr(detail.provider.state)}`} /><Card><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{detail.provider.is_verified ? 'Profissional verificado' : 'Perfil profissional'}</Text><Text style={s.muted}>{valueOr(detail.provider.bio, 'Sem apresentação')}</Text></View><Badge tone="primary">{`${Number(detail.provider.rating || 0).toFixed(1)}/5`}</Badge></View><Button variant="soft" onPress={() => toggleFavoriteProvider(detail.provider.id)}>{favorites.includes(Number(detail.provider.id)) ? 'Remover favorito' : 'Salvar favorito'}</Button></Card><Text style={s.sectionTitle}>Serviços</Text>{detail.services.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.description}</Text><Info label="Categoria" value={item.category_name} /><Info label="Valor" value={brl(item.price)} /><Info label="Duração" value={`${item.duration_minutes} min`} /></Card>)}<Text style={s.sectionTitle}>Portfólio</Text>{detail.portfolio.length ? detail.portfolio.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.body}>{item.description}</Text>{item.project_url ? <Text selectable style={s.linkText}>{item.project_url}</Text> : null}</Card>) : <Empty text="Nenhum trabalho publicado." />}<Text style={s.sectionTitle}>Avaliações</Text>{detail.reviews.length ? detail.reviews.slice(0, 6).map((item) => <Card key={item.id}><Text style={s.cardTitle}>{`${item.rating}/5 - ${item.client_name}`}</Text><Text style={s.body}>{valueOr(item.comment, 'Sem comentário')}</Text></Card>) : <Empty text="Ainda não há avaliações." />}</View>;
+    }
+    const rows = (data.providers || []).filter((item) => !search || [item.name, item.bio, item.categories, item.city].some((value) => String(value || '').toLowerCase().includes(search.toLowerCase())));
+    return <View style={s.stack}><Title title="Profissionais" subtitle="Compare experiência, avaliações e portfólio." /><Field label="Buscar" value={search} onChangeText={setSearch} placeholder="Nome, serviço ou cidade" />{rows.length ? rows.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.muted}>{valueOr(item.bio, item.categories || 'Profissional cadastrado')}</Text></View>{item.is_verified ? <Badge tone="success">Verificado</Badge> : null}</View><Info label="Local" value={`${valueOr(item.city)} - ${valueOr(item.state)}`} /><Info label="Avaliação" value={`${Number(item.rating || 0).toFixed(1)}/5 (${item.reviews_count || 0})`} /><Info label="Serviços" value={String(item.services_count || 0)} /><View style={s.actions}><Button variant="primary" onPress={() => openProvider(item.id)}>Ver perfil</Button><Button variant="soft" onPress={() => toggleFavoriteProvider(item.id)}>{favorites.includes(Number(item.id)) ? 'Favorito' : 'Salvar'}</Button></View></Card>) : <Empty text="Nenhum profissional encontrado." />}</View>;
+  }
 
-function makeStyles(c) {
-  return StyleSheet.create({
-    flex: { flex: 1 },
-    safe: { flex: 1, backgroundColor: c.bg },
-    screen: { flex: 1, backgroundColor: c.bg },
-    main: { flex: 1, backgroundColor: c.bg },
-    authScroll: { padding: 16, gap: 14, paddingBottom: 30, backgroundColor: c.bg },
-    content: { padding: 16, paddingBottom: 28, backgroundColor: c.bg },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: c.bg },
-    headerBrand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-    brandMark: { width: 38, height: 38, borderRadius: 8, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center', shadowColor: c.primary, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
-    brandMarkText: { color: '#ffffff', fontSize: 18, lineHeight: 22, fontWeight: '900' },
-    headerButtons: { flexDirection: 'row', gap: 6 },
-    headerAction: { minHeight: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: 'transparent', backgroundColor: c.mutedSurface, alignItems: 'center', justifyContent: 'center' },
-    headerActionDanger: { backgroundColor: 'transparent' },
-    headerActionText: { color: c.muted, fontSize: 12, fontWeight: '800' },
-    headerActionTextDanger: { color: c.danger },
-    appName: { color: c.text, fontSize: 18, fontWeight: '900' },
-    roleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-    rolePill: { minHeight: 24, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-    rolePillText: { fontSize: 10.5, lineHeight: 13, fontWeight: '900', textTransform: 'uppercase' },
-    roleClient: { backgroundColor: '#e0f2fe', borderColor: '#bae6fd' },
-    roleProvider: { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' },
-    roleAdmin: { backgroundColor: '#ffedd5', borderColor: '#fed7aa' },
-    roleTextClient: { color: '#075985' },
-    roleTextProvider: { color: '#166534' },
-    roleTextAdmin: { color: '#7c2d12' },
-    bottomNavWrap: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'ios' ? 12 : 10, backgroundColor: c.bg },
-    bottomNav: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 8, paddingTop: 12, paddingBottom: 8, gap: 6, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, shadowColor: '#111827', shadowOpacity: 0.16, shadowRadius: 22, shadowOffset: { width: 0, height: -7 }, elevation: 14 },
-    bottomItem: { flex: 1, minHeight: 56, borderRadius: 8, borderWidth: 1, borderColor: 'transparent', backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 4, position: 'relative' },
-    bottomItemActive: { borderColor: c.primary, backgroundColor: c.primarySoft },
-    bottomItemProminent: { minHeight: 76, marginTop: -24, marginBottom: 2, borderColor: c.primary, backgroundColor: c.primary, shadowColor: c.primary, shadowOpacity: 0.36, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 16 },
-    bottomItemProminentActive: { backgroundColor: c.primary, borderColor: c.primary },
-    bottomText: { color: c.muted, fontSize: 10.5, fontWeight: '800', maxWidth: 70 },
-    bottomTextProminent: { color: '#ffffff', fontSize: 11.5 },
-    bottomTextActive: { color: c.primary },
-    bottomIndicator: { position: 'absolute', bottom: 4, width: 18, height: 3, borderRadius: 999, backgroundColor: c.primary },
-    menuScreen: { gap: 16 },
-    menuProfile: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 14, shadowColor: '#162233', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-    menuSection: { gap: 8 },
-    menuGroupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 4 },
-    menuSectionTitle: { color: c.muted, fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
-    menuGroupCount: { color: c.muted, fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-    menuList: { overflow: 'hidden', borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, shadowColor: '#162233', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-    menuRow: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 11, backgroundColor: c.surface },
-    menuRowActive: { backgroundColor: c.primarySoft },
-    menuRowDivider: { borderBottomWidth: 1, borderBottomColor: c.border },
-    menuText: { color: c.text, fontSize: 14, fontWeight: '900' },
-    menuTextActive: { color: c.primary },
-    menuDescription: { color: c.muted, fontSize: 12, lineHeight: 16, fontWeight: '700' },
-    menuChevron: { color: c.muted, fontSize: 18, fontWeight: '900' },
-    iconBox: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.mutedSurface, alignItems: 'center', justifyContent: 'center' },
-    iconBoxLarge: { width: 40, height: 40, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.mutedSurface, alignItems: 'center', justifyContent: 'center' },
-    iconBoxActive: { borderColor: c.primary, backgroundColor: c.surface },
-    iconGrid: { width: 15, flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
-    iconDot: { width: 6, height: 6, borderRadius: 2 },
-    iconLine: { width: 16, height: 2, borderRadius: 999 },
-    iconList: { gap: 4 },
-    iconOutline: { width: 13, height: 13, borderRadius: 999, borderWidth: 2 },
-    iconHandle: { width: 8, height: 2, borderRadius: 999, transform: [{ rotate: '45deg' }], marginTop: -1, marginLeft: 10 },
-    iconCalendar: { width: 18, height: 18, borderRadius: 4, borderWidth: 2, padding: 3, gap: 3, overflow: 'hidden' },
-    iconCalendarTop: { height: 3, marginHorizontal: -3, marginTop: -3, marginBottom: 1 },
-    iconReceipt: { width: 17, height: 19, borderRadius: 4, borderWidth: 2, padding: 3, gap: 3 },
-    iconWallet: { width: 19, height: 15, borderRadius: 5, borderWidth: 2, alignItems: 'flex-end', justifyContent: 'center', paddingRight: 3 },
-    iconWalletDot: { width: 4, height: 4, borderRadius: 999 },
-    iconAlert: { width: 18, height: 18, borderRadius: 999, borderWidth: 2, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 3 },
-    iconAlertDot: { width: 4, height: 4, borderRadius: 999 },
-    iconChat: { width: 18, height: 15, borderRadius: 5, borderWidth: 2, padding: 3, gap: 3, justifyContent: 'center' },
-    iconChatLine: { width: 11, height: 2, borderRadius: 999 },
-    iconSymbol: { width: 18, height: 18, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-    iconSymbolText: { fontSize: 11, lineHeight: 13, fontWeight: '900' },
-    stack: { gap: 14 },
-    sectionTitle: { color: c.text, fontSize: 16, fontWeight: '900', marginTop: 2 },
-    hero: { gap: 12, borderColor: 'transparent', backgroundColor: c.surface },
-    rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-    fill: { flex: 1, minWidth: 0 },
-    heroTitle: { color: c.text, fontSize: 30, lineHeight: 34, fontWeight: '900' },
-    titleBox: { gap: 4 },
-    title: { color: c.text, fontSize: 25, lineHeight: 30, fontWeight: '900' },
-    subtitle: { color: c.muted, fontSize: 14, lineHeight: 20 },
-    card: { backgroundColor: c.surface, borderRadius: 8, borderWidth: 1, borderColor: c.border, padding: 15, gap: 12, shadowColor: '#162233', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 7 }, elevation: 2 },
-    cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
-    sessionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.border },
-    cardTitle: { color: c.text, fontSize: 16, lineHeight: 21, fontWeight: '900' },
-    body: { color: c.text, fontSize: 14, lineHeight: 20 },
-    muted: { color: c.muted, fontSize: 14, lineHeight: 20 },
-    small: { color: c.muted, fontSize: 12, lineHeight: 17 },
-    field: { flex: 1, gap: 6 },
-    labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    linkText: { color: c.primary, fontSize: 12, fontWeight: '800' },
-    label: { color: c.text, fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
-    input: { minHeight: 46, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.raised, color: c.text, paddingHorizontal: 13, paddingVertical: 10, fontSize: 15 },
-    textarea: { minHeight: 92, textAlignVertical: 'top' },
-    twoCols: { flexDirection: 'row', gap: 10 },
-    segmented: { flexDirection: 'row', padding: 4, borderRadius: 8, backgroundColor: c.mutedSurface, gap: 4 },
-    segmentButton: { flex: 1 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { minHeight: 36, paddingHorizontal: 13, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
-    chipActive: { borderColor: c.primary, backgroundColor: c.primarySoft },
-    chipText: { color: c.muted, fontWeight: '800', fontSize: 13 },
-    chipTextActive: { color: c.primary },
-    button: { minHeight: 43, paddingHorizontal: 15, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
-    button_default: {},
-    button_primary: { backgroundColor: c.primary, borderColor: c.primary },
-    button_soft: { backgroundColor: c.primarySoft, borderColor: c.primarySoft },
-    button_ghost: { backgroundColor: 'transparent' },
-    button_danger: { backgroundColor: themeMap.light.bg, borderColor: c.border },
-    buttonText: { color: c.text, fontSize: 13, fontWeight: '900' },
-    buttonText_default: { color: c.text },
-    buttonText_primary: { color: themeMap.light.surface },
-    buttonText_soft: { color: c.primary },
-    buttonText_ghost: { color: c.text },
-    buttonText_danger: { color: c.danger },
-    pressed: { opacity: 0.82 },
-    disabled: { opacity: 0.55 },
-    disabledText: { color: c.muted },
-    badge: { alignSelf: 'flex-start', minHeight: 28, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, justifyContent: 'center', backgroundColor: c.mutedSurface, borderColor: c.border },
-    badge_primary: { backgroundColor: c.primarySoft, borderColor: c.primarySoft },
-    badge_success: { backgroundColor: c.primarySoft, borderColor: c.primarySoft },
-    badge_danger: { backgroundColor: themeMap.light.bg, borderColor: c.border },
-    badge_neutral: {},
-    badgeText: { color: c.text, fontWeight: '900', fontSize: 12 },
-    badgeText_primary: { color: c.primary },
-    badgeText_success: { color: c.success },
-    badgeText_danger: { color: c.danger },
-    badgeText_neutral: { color: c.muted },
-    metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    metric: { width: '48%', minWidth: 145 },
-    metricValue: { color: c.text, fontSize: 21, fontWeight: '900', marginTop: 4 },
-    stat: { width: '48%', minWidth: 130, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.mutedSurface, padding: 10, gap: 4 },
-    statValue: { color: c.text, fontSize: 16, fontWeight: '900' },
-    tone_success: { color: c.success },
-    tone_warning: { color: c.warning },
-    ticketItem: { borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 15, gap: 12, shadowColor: '#162233', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-    ticketItemActive: { borderColor: c.primary, backgroundColor: c.primarySoft },
-    threadBox: { borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.mutedSurface, padding: 10, gap: 8 },
-    threadMessage: { borderRadius: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, padding: 10, gap: 4 },
-    progress: { height: 9, overflow: 'hidden', borderRadius: 999, backgroundColor: c.mutedSurface },
-    progressFill: { height: '100%', borderRadius: 999, backgroundColor: c.primary },
-    info: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 8 },
-    infoLabel: { color: c.muted, fontSize: 12, fontWeight: '800', flex: 0.42 },
-    infoValue: { color: c.text, fontSize: 13, fontWeight: '800', flex: 0.58, textAlign: 'right' },
-    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    message: { marginHorizontal: 14, marginTop: 10, borderRadius: 8, borderWidth: 1, padding: 10 },
-    messageOk: { backgroundColor: c.primarySoft, borderColor: c.primarySoft },
-    messageError: { backgroundColor: themeMap.light.bg, borderColor: c.border },
-    messageText: { fontSize: 13, fontWeight: '800' },
-    messageTextOk: { color: c.success },
-    messageTextError: { color: c.danger },
-    loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.bg },
-    modalBack: { flex: 1, backgroundColor: 'rgba(10, 15, 25, 0.48)', justifyContent: 'flex-end', padding: 12 },
-    modal: { maxHeight: '90%', borderRadius: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, padding: 14 },
-    pixBox: { padding: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.mutedSurface, gap: 8 },
-    qr: { alignSelf: 'center', width: 104, height: 104, backgroundColor: '#fff', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-    qrText: { color: '#18212f', fontSize: 14, fontWeight: '900', letterSpacing: 1 }
-  });
+  function ProviderPortfolioMobile() {
+    const rows = data.portfolio || [];
+    const set = (field, value) => setPortfolioForm((current) => ({ ...current, [field]: value }));
+    return <View style={s.stack}><Title title="Meu portfólio" subtitle="Apresente trabalhos no seu perfil público." /><Card><Text style={s.cardTitle}>Novo trabalho</Text><Field label="Título" value={portfolioForm.title} onChangeText={(value) => set('title', value)} /><Field label="Descrição" value={portfolioForm.description} onChangeText={(value) => set('description', value)} multiline /><Field label="URL da imagem" value={portfolioForm.imageUrl} onChangeText={(value) => set('imageUrl', value)} autoCapitalize="none" placeholder="https://..." /><Field label="URL de referência" value={portfolioForm.projectUrl} onChangeText={(value) => set('projectUrl', value)} autoCapitalize="none" placeholder="https://..." /><Button variant="primary" onPress={savePortfolioItem}>Publicar trabalho</Button></Card><Text style={s.sectionTitle}>Trabalhos publicados</Text>{rows.length ? rows.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.body}>{item.description}</Text>{item.project_url ? <Text selectable style={s.linkText}>{item.project_url}</Text> : null}<Button variant="danger" onPress={() => removePortfolioItem(item.id)}>Remover</Button></Card>) : <Empty text="Nenhum trabalho publicado." />}</View>;
+  }
+
+  function ClientAddresses() {
+    const rows = data.addresses || [];
+    const set = (field, value) => setAddressForm((current) => ({ ...current, [field]: value }));
+    return (
+      <View style={s.stack}>
+        <Title title="Meus endereços" subtitle="Locais salvos para agilizar novas contratações." />
+        {rows.map((item) => (
+          <Card key={item.id}>
+            <View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.label}</Text><Text style={s.muted}>{item.address}</Text></View>{item.is_default ? <Badge tone="success">Principal</Badge> : null}</View>
+            <Info label="Localidade" value={`${item.city} - ${item.state}`} />
+            {item.zip_code ? <Info label="CEP" value={item.zip_code} /> : null}
+            <View style={s.actions}>{!item.is_default ? <Button variant="soft" onPress={() => changeAddress(`/workspace/addresses/${item.id}/default`, 'PATCH')}>Definir principal</Button> : null}<Button variant="danger" onPress={() => changeAddress(`/workspace/addresses/${item.id}`, 'DELETE')}>Remover</Button></View>
+          </Card>
+        ))}
+        {!rows.length ? <Empty text="Nenhum endereço salvo." /> : null}
+        <Card>
+          <Text style={s.cardTitle}>Adicionar endereço</Text>
+          <Field label="Apelido" value={addressForm.label} onChangeText={(value) => set('label', value)} placeholder="Casa, trabalho..." />
+          <Field label="Endereço completo" value={addressForm.address} onChangeText={(value) => set('address', value)} />
+          <View style={s.twoCols}><Field label="Cidade" value={addressForm.city} onChangeText={(value) => set('city', value)} /><Field label="UF" value={addressForm.state} onChangeText={(value) => set('state', value.toUpperCase())} /></View>
+          <Field label="CEP" value={addressForm.zipCode} onChangeText={(value) => set('zipCode', value)} keyboardType="number-pad" />
+          <Chip active={addressForm.isDefault} onPress={() => set('isDefault', !addressForm.isDefault)}>Usar como principal</Chip>
+          <Button variant="primary" onPress={createAddress}>Salvar endereço</Button>
+        </Card>
+      </View>
+    );
+  }
+
+  function ProviderAvailability() {
+    const update = (weekday, field, value) => setAvailability((current) => current.map((slot) => slot.weekday === weekday ? { ...slot, [field]: value } : slot));
+    return (
+      <View style={s.stack}>
+        <Title title="Disponibilidade" subtitle="Defina os dias e horários em que pode receber atendimentos." />
+        {availability.map((slot) => (
+          <Card key={slot.weekday}>
+            <View style={s.cardHead}><Text style={s.cardTitle}>{weekDays[slot.weekday]}</Text><Chip active={slot.isActive} onPress={() => update(slot.weekday, 'isActive', !slot.isActive)}>{slot.isActive ? 'Disponível' : 'Indisponível'}</Chip></View>
+            <View style={s.twoCols}><Field label="Início" value={slot.startTime} onChangeText={(value) => update(slot.weekday, 'startTime', value)} placeholder="08:00" /><Field label="Fim" value={slot.endTime} onChangeText={(value) => update(slot.weekday, 'endTime', value)} placeholder="18:00" /></View>
+          </Card>
+        ))}
+        <Button variant="primary" onPress={saveAvailability}>Salvar disponibilidade</Button>
+      </View>
+    );
+  }
+
+  function AdminSettings() {
+    const set = (field, value) => setPlatformSettings((current) => ({ ...current, [field]: value }));
+    return (
+      <View style={s.stack}>
+        <Title title="Configurações" subtitle="Parâmetros operacionais da plataforma." />
+        <Card>
+          <Text style={s.cardTitle}>Acesso e atendimento</Text>
+          <Chip active={platformSettings.allow_new_registrations === 'true'} onPress={() => set('allow_new_registrations', platformSettings.allow_new_registrations === 'true' ? 'false' : 'true')}>Permitir novos cadastros</Chip>
+          <Field label="Email de suporte" value={platformSettings.support_email} onChangeText={(value) => set('support_email', value)} keyboardType="email-address" />
+          <Field label="SLA de resposta (horas)" value={platformSettings.service_sla_hours} onChangeText={(value) => set('service_sla_hours', value)} keyboardType="number-pad" />
+          <Field label="Aviso de manutenção" value={platformSettings.maintenance_notice} onChangeText={(value) => set('maintenance_notice', value)} multiline />
+          <Text style={s.label}>Pagamentos</Text><View style={s.chips}>{['DEMO', 'MERCADO_PAGO', 'STRIPE'].map((value) => <Chip key={value} active={platformSettings.payment_provider === value} onPress={() => set('payment_provider', value)}>{value}</Chip>)}</View>
+          <Text style={s.label}>Email</Text><View style={s.chips}>{['DISABLED', 'SMTP', 'RESEND'].map((value) => <Chip key={value} active={platformSettings.email_provider === value} onPress={() => set('email_provider', value)}>{value}</Chip>)}</View>
+          <Text style={s.label}>Notificações push</Text><View style={s.chips}>{['DISABLED', 'EXPO', 'FIREBASE'].map((value) => <Chip key={value} active={platformSettings.push_provider === value} onPress={() => set('push_provider', value)}>{value}</Chip>)}</View>
+          <Button variant="primary" onPress={savePlatformSettings}>Salvar configurações</Button>
+        </Card>
+      </View>
+    );
+  }
+
+  if (!sessionReady) {
+    return <SafeAreaProvider><SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, s.sessionLoader]}><StatusBar translucent={false} backgroundColor={c.bg} barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} /><ActivityIndicator size="large" color={c.primary} /><Text style={s.muted}>Protegendo sua sessão...</Text></SafeAreaView></SafeAreaProvider>;
+  }
+
+  return <MobileUiProvider styles={s} colors={c}><SafeAreaProvider><SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, { backgroundColor: c.bg }]}><StatusBar translucent={false} backgroundColor={c.bg} barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />{user && token ? <Shell /> : <LoginScreen authMode={authMode} setAuthMode={setAuthMode} authRole={authRole} setAuthRole={setAuthRole} auth={auth} setAuth={setAuth} twoFactorRequired={twoFactorRequired} login={login} requestPasswordReset={requestPasswordReset} loading={loading} message={message} theme={theme} setTheme={setTheme} styles={s} demoAccessEnabled={demoAccessEnabled} demoAccounts={demoAccounts} />}</SafeAreaView></SafeAreaProvider></MobileUiProvider>;
 }

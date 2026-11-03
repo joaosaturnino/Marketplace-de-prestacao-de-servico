@@ -2,6 +2,18 @@
 
 Este manual explica como usar o Pra Já para encontrar e contratar serviços, oferecer atendimentos ou administrar a plataforma. Ele cobre a versão web e o aplicativo mobile. As telas disponíveis dependem do perfil da conta: Cliente, Prestador ou Administrador.
 
+## Central de atendimentos
+
+Abra **Central de atendimentos** no menu. Para sugerir outro horário, selecione **Reagendar**, informe a nova data e aguarde a aprovação da outra parte. Para relatar um problema, selecione **Contestar**, escolha a categoria e descreva a situação. O administrador recebe o caso e a decisão permanece disponível no histórico da mesma tela.
+
+## Proteger a conta com 2FA
+
+Abra **Segurança**, selecione **Configurar autenticador** e cadastre a chave exibida em um aplicativo compatível com TOTP. Digite o código de seis números para confirmar. Nos próximos logins, a tela solicitará esse código depois de validar email e senha.
+
+## Diretório e portfólio
+
+Clientes encontram profissionais em **Profissionais**, podem comparar serviços, avaliações e disponibilidade e salvar favoritos. Prestadores usam **Meu portfólio** para publicar trabalhos por título, descrição e links HTTPS de imagem ou referência.
+
 ## 1. Antes de começar
 
 1. Abra o endereço da versão web fornecido pela equipe responsável ou o aplicativo Pra Já no celular.
@@ -9,7 +21,7 @@ Este manual explica como usar o Pra Já para encontrar e contratar serviços, of
 3. No cadastro, preencha os dados solicitados. A senha deve ter pelo menos oito caracteres, com letra maiúscula, minúscula e número.
 4. Após entrar, confira seu nome e tipo de usuário no cabeçalho ou no menu. Use **Sair** ao terminar, principalmente em um aparelho compartilhado.
 
-Na web, **Esqueci minha senha** fica na tela de entrada. No ambiente de desenvolvimento, o sistema pode mostrar um token de teste. Em produção, a recuperação depende da configuração de envio das instruções pela equipe responsável. O aplicativo mobile permite entrar e cadastrar; para recuperar a senha, use a versão web.
+Na web e no aplicativo, escolha **Esqueci minha senha** e informe o email da conta. Se ela estiver cadastrada, as instruções serão enviadas ao email. O link abre a versão web para definir uma nova senha. A equipe responsável precisa configurar o envio de email (SMTP ou Resend). Tokens diretos aparecem apenas em ambiente de desenvolvimento com demonstrações habilitadas.
 
 ## 2. Como navegar
 
@@ -17,9 +29,13 @@ Na web, **Esqueci minha senha** fica na tela de entrada. No ambiente de desenvol
 
 **Mobile:** a barra inferior reúne as áreas mais usadas. Toque em **Menu** para ver as demais telas agrupadas por assunto. O menu mostra seu nome, email e perfil. Há controles de tema e saída no cabeçalho.
 
-Em ambos, **Visão geral** ou **Resumo** apresenta indicadores e atalhos; **Alertas** mostra pendências; **Notificações** reúne avisos da conta; **Suporte** permite abrir e acompanhar chamados; **Meu perfil** permite corrigir dados cadastrais; **Segurança** reúne senha, acessos e sessões.
+Em ambos, **Visão geral** ou **Resumo** apresenta indicadores e atalhos; **Alertas** mostra pendências; **Notificações** reúne avisos da conta; **Suporte** permite abrir e acompanhar chamados; **Meu perfil** permite corrigir dados cadastrais, exportar os dados da conta e, para clientes e prestadores, solicitar a exclusão; **Segurança** reúne senha, acessos e sessões.
 
 ## 3. Cliente
+
+### Endereços de atendimento
+
+Abra **Contratações > Meus endereços** para cadastrar os locais onde os serviços podem ser realizados. O primeiro endereço é definido como principal automaticamente. Também é possível escolher outro endereço principal ou remover locais que não são mais utilizados.
 
 ### Buscar e solicitar um serviço
 
@@ -29,7 +45,7 @@ Em ambos, **Visão geral** ou **Resumo** apresenta indicadores e atalhos; **Aler
 4. Informe data e horário, endereço e observações. Escolha PIX, boleto, cartão ou dinheiro, conforme as opções apresentadas.
 5. Confira o resumo e confirme. A solicitação aparece em **Minhas solicitações** ou **Solicitações**.
 
-O sistema registra a forma de pagamento escolhida. PIX e boletos exibidos no ambiente atual usam confirmação manual de teste; confirme somente quando souber que o pagamento foi realizado. Para dinheiro, o pagamento ocorre diretamente com o prestador. A tela não representa uma integração bancária ou de adquirência em tempo real.
+O sistema registra a forma de pagamento escolhida. Quando Mercado Pago ou Stripe estiver habilitado, o cliente será encaminhado ao checkout seguro e o sistema confirmará o pagamento automaticamente. No modo demonstração, PIX e boletos usam confirmação manual de teste; confirme somente quando souber que o pagamento foi realizado. Para dinheiro, o pagamento ocorre diretamente com o prestador. Nunca informe dados reais de cartão no modo demonstração.
 
 ### Acompanhar o atendimento
 
@@ -44,6 +60,10 @@ Em **Solicitações**, acompanhe a situação do pedido, o prestador, o valor e 
 **Minha rotina** ou **Rotina** resume tarefas e pendências. **Orçamento** na web, ou **Gastos** no mobile, mostra valores de serviços e ajuda no controle mensal. Essas visões usam os dados da conta e não substituem um extrato bancário.
 
 ## 4. Prestador
+
+### Disponibilidade semanal
+
+Abra **Operação > Disponibilidade** para ativar os dias de atendimento e informar os horários de início e fim. Dias desativados permanecem indisponíveis para organização da agenda. Depois dos ajustes, selecione **Salvar disponibilidade**.
 
 ### Preparar a conta
 
@@ -63,13 +83,19 @@ Em **Solicitações**, veja cliente, data, endereço, valor, taxa e repasse. Use
 
 ## 5. Administrador
 
+### Configurações da plataforma
+
+Abra **Administração > Configurações** para controlar novos cadastros, email de suporte, prazo esperado de resposta e avisos de manutenção. Ao desativar novos cadastros, a API impede a criação de contas de Cliente e Prestador até que a opção seja reativada. Toda alteração é registrada na auditoria de segurança.
+
 ### Acompanhar a operação
 
 **Visão geral** ou **Resumo** mostra os indicadores da plataforma. **Alertas** aponta pendências. **Operação** reúne solicitações e estados de atendimento. **Auditoria** sinaliza situações que exigem revisão, como atendimento atrasado, pagamento pendente, boleto vencido, perfil incompleto ou saque em fila. Esses indicadores são calculados pelos dados registrados no sistema.
 
 ### Administrar cadastros
 
-Na web, **Usuários** permite consultar contas e alterar o status de acesso ou a verificação do prestador. **Categorias** permite criar e editar as áreas de serviço. **Verificações** permite analisar solicitações documentais, aprovar ou recusar e registrar uma observação. No mobile, Usuários e Categorias são telas de consulta; Verificações permite aprovar ou recusar.
+Na web e no mobile, **Usuários** permite consultar contas e definir regras de taxa para prestadores. A **Taxa personalizada** é o padrão daquele profissional. Em **Taxas por tipo de serviço**, o administrador pode definir uma exceção entre 0% e 100% para cada serviço cadastrado, como Babá ou Eletricista. Use **Usar padrão** para remover a exceção do serviço ou **Usar taxa do plano** para remover a personalização geral do prestador. A prioridade nas próximas contratações é: taxa específica do serviço, taxa geral do prestador, comissão do plano e padrão de 12%. **Categorias** permite criar e editar áreas de serviço. **Verificações** permite analisar documentos, aprovar ou recusar e registrar uma observação.
+
+Quando uma falha interna apresentar **Referência**, informe esse código ao suporte. Ele identifica a requisição correspondente nos registros técnicos sem revelar dados sensíveis.
 
 ### Planos, boletos e saques
 
@@ -85,7 +111,19 @@ Na web, **Planos** permite criar, editar, ativar e pausar planos para Cliente ou
 
 ### Notificações e suporte
 
-Abra **Notificações** para ver avisos e, quando houver ação associada, ir para a tela relacionada. Na web, é possível marcar uma notificação ou todas como lidas. Para pedir ajuda, abra **Suporte**, crie um chamado com assunto, categoria, prioridade e mensagem; depois acompanhe as respostas na conversa. O administrador pode responder e fechar chamados.
+Abra **Notificações** para ver avisos e, quando houver ação associada, ir para a tela relacionada. Na web e no mobile, é possível escolher os canais e categorias de comunicação. Na web, também é possível marcar uma notificação ou todas como lidas. Avisos essenciais de segurança continuam ativos para proteger a conta. Para pedir ajuda, abra **Suporte**, crie um chamado com assunto, categoria, prioridade e mensagem; depois acompanhe as respostas na conversa. O administrador pode responder e fechar chamados.
+
+### Saúde do sistema (administrador)
+
+Em **Monitoramento > Saúde do sistema**, o administrador acompanha disponibilidade da API, memória, banco de dados, migrações, sessões, eventos de segurança, integrações e filas operacionais. A tela web se atualiza automaticamente a cada minuto e também pode ser atualizada manualmente. O mesmo resumo está disponível no menu do aplicativo mobile.
+
+### Cupons e campanhas
+
+O administrador acessa **Administração > Cupons e campanhas** para criar descontos percentuais ou fixos, definir pedido mínimo, teto, quantidade total, limite por cliente e período. Campanhas podem ser pausadas sem apagar o histórico. Na contratação, o cliente informa o código, usa **Aplicar cupom** para conferir o desconto e conclui normalmente o pedido. A API sempre revalida as regras antes de registrar o uso.
+
+### Privacidade e exclusão da conta
+
+Em **Meu perfil > Privacidade e dados**, use **Exportar meus dados** para obter uma cópia das informações pessoais e operacionais. Clientes e prestadores podem informar a senha atual e solicitar a exclusão definitiva; os dados pessoais são anonimizados e as sessões são encerradas. Contas administrativas não podem ser excluídas por essa tela.
 
 ### Perfil e segurança
 

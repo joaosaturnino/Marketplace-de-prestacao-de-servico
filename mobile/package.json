@@ -4,13 +4,19 @@
   "private": true,
   "main": "expo/AppEntry",
   "scripts": {
+    "test": "node --test src/*.test.mjs",
     "start": "expo start --host lan --port 8082",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "build:check": "expo export --platform android --output-dir dist-check"
   },
   "dependencies": {
-    "expo": "~57.0.21",
+    "expo": "~57.0.31",
+    "expo-constants": "~57.0.22",
+    "expo-device": "~57.0.2",
+    "expo-notifications": "~57.0.24",
+    "expo-secure-store": "~57.0.4",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0"

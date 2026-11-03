@@ -6,9 +6,14 @@ import {
   applySystemPayment,
   generateBoletoPayload,
   generatePixPayload,
-  getCardSummary,
   releaseProviderPayout
 } from '../services/finance.js';
+import { checkScheduleAvailability } from '../services/scheduling.js';
+import { calculateServiceAmounts } from '../services/fees.js';
+import { createNotification } from '../services/notifications.js';
+import { calculateCouponDiscount, normalizeCouponCode, validateCouponAvailability } from '../services/promotions.js';
+import { config } from '../config.js';
+import { createHostedCheckout, normalizePaymentProvider, refundExternalPayment } from '../services/payment-gateways.js';
 
 const router = Router();
 
@@ -20,6 +25,53 @@ const allowedStatusTransitions = {
   CONCLUIDO: [],
   CANCELADO: []
 };
+
+const idempotentRequestSelect = `SELECT
+  sr.id, sr.subtotal_amount, sr.discount_amount, sr.total_amount, sr.service_fee_rate,
+  p.method, p.status, p.amount, p.provider, p.external_status, p.checkout_url,
+  p.pix_code, p.pix_qr_payload, p.boleto_code, p.boleto_digitable_line,
+  p.boleto_due_date, p.card_brand, p.card_last4, p.provider_fee_status,
+  c.code AS coupon_code
+FROM service_requests sr
+JOIN payments p ON p.request_id = sr.id
+LEFT JOIN coupons c ON c.id = sr.coupon_id
+WHERE sr.client_id = ? AND sr.idempotency_key = ?
+LIMIT 1`;
+
+function idempotentRequestResponse(row) {
+  return {
+    id: row.id,
+    idempotent: true,
+    message: row.checkout_url
+      ? 'Esta solicitação já havia sido criada. Continue no checkout seguro para concluir o pagamento.'
+      : 'Esta solicitação já havia sido criada e foi recuperada com segurança.',
+    payment: {
+      method: row.method,
+      status: row.status,
+      amount: row.amount,
+      provider: row.provider,
+      external_status: row.external_status,
+      checkout_url: row.checkout_url,
+      pix_code: row.pix_code,
+      pix_qr_payload: row.pix_qr_payload,
+      boleto_code: row.boleto_code,
+      boleto_digitable_line: row.boleto_digitable_line,
+      boleto_due_date: row.boleto_due_date,
+      card_brand: row.card_brand,
+      card_last4: row.card_last4,
+      provider_fee_status: row.provider_fee_status
+    },
+    promotion: row.coupon_code ? {
+      code: row.coupon_code,
+      subtotalAmount: row.subtotal_amount,
+      discountAmount: row.discount_amount,
+      totalAmount: row.total_amount
+    } : null,
+    commercial: {
+      serviceFeeRate: Number(row.service_fee_rate || 0)
+    }
+  };
+}
 
 router.get('/mine', authenticate, async (req, res, next) => {
   try {
@@ -39,16 +91,21 @@ router.get('/mine', authenticate, async (req, res, next) => {
         p.boleto_due_date,
         p.card_brand,
         p.card_last4,
+        p.provider AS payment_provider,
+        p.external_status,
+        p.checkout_url,
         p.provider_fee_status,
         p.paid_at,
         r.rating AS review_rating,
-        r.comment AS review_comment
+        r.comment AS review_comment,
+        c.code AS coupon_code
       FROM service_requests sr
       JOIN services s ON s.id = sr.service_id
       JOIN users client ON client.id = sr.client_id
       JOIN users provider ON provider.id = sr.provider_id
       LEFT JOIN payments p ON p.request_id = sr.id
       LEFT JOIN reviews r ON r.request_id = sr.id
+      LEFT JOIN coupons c ON c.id = sr.coupon_id
       WHERE ${idField} = ?
       ORDER BY sr.created_at DESC`,
       [req.user.id]
@@ -61,27 +118,43 @@ router.get('/mine', authenticate, async (req, res, next) => {
 });
 
 router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
-  const { serviceId, scheduledAt, address, notes, paymentMethod = 'PIX', card = {} } = req.body;
+  const { serviceId, scheduledAt, address, notes, paymentMethod = 'PIX', couponCode = '' } = req.body;
+  const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
 
   if (!serviceId) {
-    return res.status(400).json({ message: 'Informe o serviço desejádo.' });
+    return res.status(400).json({ message: 'Informe o serviço desejado.' });
   }
 
   if (!['PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'DINHEIRO', 'BOLETO'].includes(paymentMethod)) {
-    return res.status(400).json({ message: 'Forma de pagamento invalida.' });
+    return res.status(400).json({ message: 'Forma de pagamento inválida.' });
   }
-
-  if (paymentMethod.startsWith('CARTAO')) {
-    const digits = String(card.number || '').replace(/\D/g, '');
-    if (!card.holderName || digits.length < 13 || !card.expiry || !card.cvv) {
-      return res.status(400).json({ message: 'Informe os dados do cartão para concluir o pagamento.' });
-    }
+  if (idempotencyKey && !/^[A-Za-z0-9._:-]{8,80}$/.test(idempotencyKey)) {
+    return res.status(400).json({ message: 'A chave de idempotência da solicitação é inválida.' });
   }
+  const isOnlinePayment = paymentMethod !== 'DINHEIRO';
+  let paymentProvider = 'DEMO';
 
   const connection = await pool.getConnection();
 
   try {
     await connection.beginTransaction();
+
+    if (idempotencyKey) {
+      const [existing] = await connection.execute(idempotentRequestSelect, [req.user.id, idempotencyKey]);
+      if (existing[0]) {
+        await connection.rollback();
+        return res.status(200).json(idempotentRequestResponse(existing[0]));
+      }
+    }
+
+    const [providerSettings] = await connection.execute("SELECT setting_value FROM platform_settings WHERE setting_key = 'payment_provider' LIMIT 1");
+    paymentProvider = normalizePaymentProvider(providerSettings[0]?.setting_value);
+    if (config.isProduction && isOnlinePayment && paymentProvider === 'DEMO') {
+      await connection.rollback();
+      return res.status(503).json({
+        message: 'O modo demonstração não pode processar pagamentos online em produção. Configure Mercado Pago ou Stripe.'
+      });
+    }
 
     const [subscriptions] = await connection.execute(
       `SELECT p.id, p.max_requests_per_month
@@ -148,9 +221,14 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       `SELECT
         s.id,
         s.provider_id,
+        s.title,
         s.price,
-        COALESCE(p.commission_rate, 12.00) AS commission_rate
+        s.duration_minutes,
+        s.service_fee_rate AS service_specific_fee_rate,
+        pp.service_fee_rate AS custom_service_fee_rate,
+        p.commission_rate AS plan_commission_rate
       FROM services s
+      LEFT JOIN provider_profiles pp ON pp.user_id = s.provider_id
       LEFT JOIN provider_subscriptions ps
         ON ps.provider_id = s.provider_id AND ps.status = 'ATIVA' AND (ps.ends_at IS NULL OR ps.ends_at > NOW())
       LEFT JOIN plans p
@@ -167,22 +245,62 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       return res.status(404).json({ message: 'Serviço não encontrado ou indisponível.' });
     }
 
-    const totalAmount = Number(service.price);
-    const platformFee = Number((totalAmount * (Number(service.commission_rate) / 100)).toFixed(2));
-    const providerAmount = Number((totalAmount - platformFee).toFixed(2));
+    if (scheduledAt) {
+      const schedule = await checkScheduleAvailability(connection, {
+        providerId: service.provider_id,
+        scheduledAt,
+        durationMinutes: service.duration_minutes
+      });
+      if (!schedule.ok) {
+        await connection.rollback();
+        return res.status(409).json({ message: schedule.message });
+      }
+    }
+
+    const subtotalAmount = Number(service.price);
+    let coupon = null;
+    let discountAmount = 0;
+    const normalizedCouponCode = normalizeCouponCode(couponCode);
+
+    if (normalizedCouponCode) {
+      const [couponRows] = await connection.execute('SELECT * FROM coupons WHERE code = ? LIMIT 1 FOR UPDATE', [normalizedCouponCode]);
+      coupon = couponRows[0];
+      const [useRows] = coupon
+        ? await connection.execute('SELECT COUNT(*) AS total FROM coupon_redemptions WHERE coupon_id = ? AND user_id = ?', [coupon.id, req.user.id])
+        : [[{ total: 0 }]];
+      const couponError = validateCouponAvailability(coupon, { subtotal: subtotalAmount, userUses: Number(useRows[0]?.total || 0) });
+      if (couponError) {
+        await connection.rollback();
+        return res.status(422).json({ message: couponError });
+      }
+      discountAmount = calculateCouponDiscount(subtotalAmount, coupon);
+    }
+
+    const discountedTotal = Number((subtotalAmount - discountAmount).toFixed(2));
+    const { totalAmount, serviceFeeRate, platformFee, providerAmount } = calculateServiceAmounts(
+      discountedTotal,
+      service.service_specific_fee_rate,
+      service.custom_service_fee_rate,
+      service.plan_commission_rate
+    );
 
     const [requestResult] = await connection.execute(
       `INSERT INTO service_requests
-        (client_id, service_id, provider_id, scheduled_at, address, notes, total_amount, platform_fee, provider_amount)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (client_id, idempotency_key, service_id, provider_id, scheduled_at, address, notes, subtotal_amount, discount_amount, coupon_id, total_amount, service_fee_rate, platform_fee, provider_amount)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
+        idempotencyKey || null,
         service.id,
         service.provider_id,
         scheduledAt || null,
         address || null,
         notes || null,
+        subtotalAmount,
+        discountAmount,
+        coupon?.id || null,
         totalAmount,
+        serviceFeeRate,
         platformFee,
         providerAmount
       ]
@@ -192,43 +310,65 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       id: requestResult.insertId,
       provider_id: service.provider_id,
       total_amount: totalAmount,
+      service_fee_rate: serviceFeeRate,
       platform_fee: platformFee,
       provider_amount: providerAmount
     };
-    let paymentStatus = 'PENDENTE';
+    let paymentStatus = totalAmount === 0 ? 'PAGO' : 'PENDENTE';
     let pix = { code: null, payload: null };
     let boleto = { code: null, digitableLine: null, dueDate: null };
     let cardSummary = { brand: null, last4: null };
     let providerFeeStatus = 'NAO_APLICA';
+    let gateway = {
+      provider: paymentMethod === 'DINHEIRO' ? 'MANUAL' : paymentProvider,
+      externalId: null,
+      externalStatus: null,
+      checkoutUrl: null,
+      payload: null
+    };
 
-    if (paymentMethod === 'PIX') {
+    if (paymentProvider === 'DEMO' && paymentMethod === 'PIX' && totalAmount > 0) {
       pix = generatePixPayload({ requestId: request.id, amount: totalAmount, payerName: req.user.name });
     }
 
-    if (paymentMethod === 'BOLETO') {
+    if (paymentProvider === 'DEMO' && paymentMethod === 'BOLETO' && totalAmount > 0) {
       boleto = generateBoletoPayload({ referenceId: request.id, amount: totalAmount, payerName: req.user.name });
     }
 
-    if (paymentMethod.startsWith('CARTAO')) {
+    if (paymentProvider === 'DEMO' && paymentMethod.startsWith('CARTAO')) {
       paymentStatus = 'PAGO';
-      cardSummary = getCardSummary(card);
+      cardSummary = { brand: 'Simulado', last4: null };
     }
 
-    if (paymentMethod === 'DINHEIRO') {
+    if (paymentProvider !== 'DEMO' && isOnlinePayment && totalAmount > 0) {
+      gateway = await createHostedCheckout(paymentProvider, {
+        request: { id: request.id, totalAmount, serviceTitle: service.title },
+        payer: { name: req.user.name, email: req.user.email },
+        paymentMethod
+      });
+      paymentStatus = 'PENDENTE';
+    }
+
+    if (paymentMethod === 'DINHEIRO' && totalAmount > 0) {
       paymentStatus = 'PAGO';
       providerFeeStatus = await applyCashPaymentFee(connection, request);
     }
 
     await connection.execute(
       `INSERT INTO payments
-        (request_id, payer_id, amount, method, status, pix_code, pix_qr_payload, boleto_code, boleto_digitable_line, boleto_due_date, card_brand, card_last4, provider_fee_status, paid_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (request_id, payer_id, amount, method, status, provider, external_id, external_status, checkout_url, provider_payload, pix_code, pix_qr_payload, boleto_code, boleto_digitable_line, boleto_due_date, card_brand, card_last4, provider_fee_status, paid_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         request.id,
         req.user.id,
         totalAmount,
         paymentMethod,
         paymentStatus,
+        gateway.provider,
+        gateway.externalId,
+        gateway.externalStatus,
+        gateway.checkoutUrl,
+        gateway.payload ? JSON.stringify(gateway.payload) : null,
         pix.code,
         pix.payload,
         boleto.code,
@@ -241,15 +381,34 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       ]
     );
 
-    if (paymentMethod.startsWith('CARTAO')) {
+    if (paymentProvider === 'DEMO' && paymentMethod.startsWith('CARTAO') && totalAmount > 0) {
       await applySystemPayment(connection, request);
     }
 
+    if (coupon) {
+      await connection.execute(
+        'INSERT INTO coupon_redemptions (coupon_id, user_id, request_id, discount_amount) VALUES (?, ?, ?, ?)',
+        [coupon.id, req.user.id, request.id, discountAmount]
+      );
+      await connection.execute('UPDATE coupons SET uses_count = uses_count + 1 WHERE id = ?', [coupon.id]);
+    }
+
     await connection.commit();
+    await createNotification({
+      userId: service.provider_id,
+      title: 'Nova solicitação de serviço',
+      message: `${req.user.name} solicitou um novo atendimento.`,
+      type: 'INFO',
+      actionView: 'requests'
+    });
     return res.status(201).json({
       id: request.id,
       message:
-        paymentMethod === 'PIX'
+        totalAmount === 0
+          ? 'Solicitação criada com desconto integral. Nenhum pagamento é necessário.'
+          : gateway.checkoutUrl
+            ? `Solicitação criada. Continue no ambiente seguro da ${gateway.provider === 'STRIPE' ? 'Stripe' : 'Mercado Pago'} para pagar.`
+          : paymentMethod === 'PIX'
           ? 'Solicitação criada. Use o QR Code PIX para concluir o pagamento.'
           : paymentMethod === 'BOLETO'
             ? 'Solicitação criada. Use o boleto para concluir o pagamento.'
@@ -267,11 +426,19 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
         boleto_due_date: boleto.dueDate,
         card_brand: cardSummary.brand,
         card_last4: cardSummary.last4,
-        provider_fee_status: providerFeeStatus
-      }
+        provider_fee_status: providerFeeStatus,
+        provider: gateway.provider,
+        external_status: gateway.externalStatus,
+        checkout_url: gateway.checkoutUrl
+      },
+      promotion: coupon ? { code: coupon.code, subtotalAmount, discountAmount, totalAmount } : null
     });
   } catch (error) {
     await connection.rollback();
+    if (error.code === 'ER_DUP_ENTRY' && idempotencyKey) {
+      const [existing] = await connection.execute(idempotentRequestSelect, [req.user.id, idempotencyKey]);
+      if (existing[0]) return res.status(200).json(idempotentRequestResponse(existing[0]));
+    }
     return next(error);
   } finally {
     connection.release();
@@ -282,7 +449,7 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
   const { status } = req.body;
 
   if (!validStatuses.includes(status)) {
-    return res.status(400).json({ message: 'Status invalido.' });
+    return res.status(400).json({ message: 'Status inválido.' });
   }
 
   const connection = await pool.getConnection();
@@ -310,7 +477,11 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
         sr.status,
         p.status AS payment_status,
         p.method AS payment_method,
-        p.provider_fee_status
+        p.provider_fee_status,
+        p.provider AS payment_provider,
+        p.external_id,
+        p.external_status,
+        p.provider_payload
       FROM service_requests sr
       LEFT JOIN payments p ON p.request_id = sr.id
       WHERE sr.id = ? ${ownershipCheck}
@@ -333,7 +504,7 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
     if (!allowedStatusTransitions[request.status]?.includes(status)) {
       await connection.rollback();
       return res.status(409).json({
-        message: `Transicao de status invalida: ${request.status} -> ${status}.`
+        message: `Transição de status inválida: ${request.status} -> ${status}.`
       });
     }
 
@@ -363,9 +534,15 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
       }
 
       if (request.payment_status === 'PAGO' && request.payment_method !== 'DINHEIRO') {
+        const refund = await refundExternalPayment({
+          provider: request.payment_provider,
+          externalId: request.external_id,
+          providerPayload: request.provider_payload,
+          requestId: request.id
+        });
         await connection.execute(
-          "UPDATE payments SET status = 'ESTORNADO' WHERE request_id = ?",
-          [request.id]
+          "UPDATE payments SET status = 'ESTORNADO', external_status = ? WHERE request_id = ?",
+          [refund.status, request.id]
         );
 
         await connection.execute(
@@ -435,6 +612,15 @@ router.patch('/:id/status', authenticate, authorize('CLIENTE', 'PRESTADOR', 'ADM
       : false;
 
     await connection.commit();
+    const statusLabels = { ACEITO: 'aceita', EM_ANDAMENTO: 'iniciada', CONCLUIDO: 'concluída', CANCELADO: 'cancelada' };
+    const recipients = [request.client_id, request.provider_id].filter((id) => id && Number(id) !== Number(req.user.id));
+    await Promise.all(recipients.map((userId) => createNotification({
+      userId,
+      title: 'Solicitação atualizada',
+      message: `A solicitação #${request.id} foi ${statusLabels[status] || 'atualizada'}.`,
+      type: status === 'CANCELADO' ? 'WARNING' : status === 'CONCLUIDO' ? 'SUCCESS' : 'INFO',
+      actionView: 'requests'
+    })));
     return res.json({
       message: payoutReleased
         ? 'Serviço finalizado e valor liberado para saque.'
@@ -456,7 +642,7 @@ router.delete('/:id', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (re
 
     const ownerField = req.user.role === 'CLIENTE' ? 'client_id' : 'provider_id';
     const [requests] = await connection.execute(
-      `SELECT id, status
+      `SELECT id, status, coupon_id
       FROM service_requests
       WHERE id = ? AND ${ownerField} = ?
       LIMIT 1
@@ -473,7 +659,7 @@ router.delete('/:id', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (re
     if (request.status !== 'CANCELADO') {
       await connection.rollback();
       return res.status(409).json({
-        message: 'Por integridade do histórico, somente solicitações canceladas podem ser excluidas.'
+        message: 'Por integridade do histórico, somente solicitações canceladas podem ser excluídas.'
       });
     }
 
@@ -487,17 +673,21 @@ router.delete('/:id', authenticate, authorize('CLIENTE', 'PRESTADOR'), async (re
     if (Number(financialRows[0]?.transactions_count || 0) > 0 || Number(financialRows[0]?.settled_payments_count || 0) > 0) {
       await connection.rollback();
       return res.status(409).json({
-        message: 'Esta solicitação possui histórico financeiro consolidado e não pode ser excluida fisicamente.'
+        message: 'Esta solicitação possui histórico financeiro consolidado e não pode ser excluída fisicamente.'
       });
     }
 
     await connection.execute('DELETE FROM service_request_messages WHERE request_id = ?', [request.id]);
     await connection.execute('DELETE FROM reviews WHERE request_id = ?', [request.id]);
     await connection.execute('DELETE FROM payments WHERE request_id = ?', [request.id]);
+    if (request.coupon_id) {
+      await connection.execute('DELETE FROM coupon_redemptions WHERE request_id = ?', [request.id]);
+      await connection.execute('UPDATE coupons SET uses_count = GREATEST(0, uses_count - 1) WHERE id = ?', [request.coupon_id]);
+    }
     await connection.execute('DELETE FROM service_requests WHERE id = ?', [request.id]);
 
     await connection.commit();
-    return res.json({ message: 'Solicitação excluida do histórico.' });
+    return res.json({ message: 'Solicitação excluída do histórico.' });
   } catch (error) {
     await connection.rollback();
     return next(error);
@@ -541,7 +731,7 @@ router.patch('/:id/pay', authenticate, authorize('ADMIN'), async (req, res, next
 
     if (request.payment_status === 'PAGO') {
       await connection.rollback();
-      return res.json({ message: 'Pagamento já estáva confirmado.' });
+      return res.json({ message: 'Pagamento já estava confirmado.' });
     }
 
     if (request.payment_status === 'ESTORNADO') {

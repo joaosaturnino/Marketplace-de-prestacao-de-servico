@@ -7,15 +7,15 @@
     "dev": "vite --host 0.0.0.0 --configLoader native",
     "dev:vite": "vite --host 0.0.0.0 --configLoader native",
     "dev:preview": "npm run build && npm run preview",
-    "build": "vite build --configLoader native",
-    "preview": "vite preview --host 0.0.0.0 --configLoader native"
+    "build": "node scripts/clean-build.js && vite build --configLoader native && node scripts/verify-production-build.js",
+    "preview": "vite preview --host 0.0.0.0 --configLoader native",
+    "test": "node --test src/utils/*.test.js"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.2",
-    "vite": "^7.1.4",
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1",
-    "lucide-react": "^0.542.0"
-  },
-  "devDependencies": {}
+    "lucide-react": "^0.542.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "vite": "^7.3.7"
+  }
 }

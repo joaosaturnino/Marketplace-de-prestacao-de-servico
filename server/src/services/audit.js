@@ -1,4 +1,11 @@
 import { query } from '../db.js';
+import { config } from '../config.js';
+
+export function buildAuditMetadata(metadata, requestId) {
+  const normalized = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? { ...metadata } : {};
+  if (requestId) normalized.requestId = String(requestId).slice(0, 64);
+  return normalized;
+}
 
 export function getRequestIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
@@ -29,10 +36,15 @@ export async function auditEvent(req, eventType, options = {}) {
         severity,
         getRequestIp(req),
         getUserAgent(req),
-        JSON.stringify(metadata || {})
+        JSON.stringify(buildAuditMetadata(metadata, req.requestId))
       ]
     );
   } catch (error) {
-    console.error('Falha ao registrar evento de segurança:', error.message);
+    console.error(JSON.stringify({
+      event: 'AUDIT_WRITE_FAILED',
+      requestId: req.requestId,
+      errorName: error?.name || 'Error',
+      ...(config.isProduction ? {} : { errorMessage: error?.message })
+    }));
   }
 }

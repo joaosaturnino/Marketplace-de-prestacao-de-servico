@@ -1,24 +1,68 @@
+import { createRequestId, messageWithRequestReference } from './utils/requestId.js';
+
 const fallbackHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const fallbackProtocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
 const API_URL = import.meta.env.VITE_API_URL || `${fallbackProtocol}//${fallbackHost}:3333/api`;
 
+if (typeof window !== 'undefined' && window.location.protocol === 'https:' && !API_URL.startsWith('https://')) {
+  throw new Error('A API web deve usar HTTPS quando a aplicação estiver em HTTPS.');
+}
+
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, cause, details = null, requestId = '') {
     super(message);
+    this.name = 'ApiError';
     this.status = status;
+    this.cause = cause;
+    this.details = details;
+    this.requestId = requestId;
   }
 }
 
 export async function api(path, options = {}) {
-  const token = localStorage.getItem('token');
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers
+  const token = sessionStorage.getItem('token');
+  const {
+    timeoutMs = 15000,
+    headers: customHeaders,
+    signal: externalSignal,
+    ...fetchOptions
+  } = options;
+  const requestId = customHeaders?.['X-Request-Id'] || customHeaders?.['x-request-id'] || createRequestId();
+  const controller = new AbortController();
+  const abortFromExternalSignal = () => controller.abort(externalSignal?.reason);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
+  const hasBody = fetchOptions.body !== undefined && fetchOptions.body !== null;
+
+  if (externalSignal) {
+    if (externalSignal.aborted) abortFromExternalSignal();
+    else externalSignal.addEventListener('abort', abortFromExternalSignal, { once: true });
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...fetchOptions,
+      credentials: 'omit',
+      signal: controller.signal,
+      headers: {
+        ...(hasBody && !isFormData ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'X-Request-Id': requestId,
+        ...customHeaders
+      }
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new ApiError('A solicitação demorou mais que o esperado. Tente novamente.', 408, error, null, requestId);
     }
-  });
+
+    throw new ApiError('Não foi possível conectar à API. Verifique se o servidor está em execução.', 0, error, null, requestId);
+  } finally {
+    window.clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', abortFromExternalSignal);
+  }
 
   const contentType = response.headers.get('content-type') || '';
   const data = response.status === 204
@@ -26,15 +70,16 @@ export async function api(path, options = {}) {
     : contentType.includes('application/json')
       ? await response.json().catch(() => null)
       : await response.text().catch(() => null);
+  const responseRequestId = response.headers.get('x-request-id') || (typeof data === 'object' ? data?.requestId : '') || requestId;
 
   if (!response.ok) {
     if (response.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      sessionStorage.removeItem('token');
+      sessionStorage.removeItem('user');
       window.dispatchEvent(new Event('auth:expired'));
     }
     const message = typeof data === 'object' ? data?.message : data;
-    throw new ApiError(message || 'Erro na requisicao.', response.status);
+    throw new ApiError(messageWithRequestReference(message, response.status, responseRequestId), response.status, null, typeof data === 'object' ? data : null, responseRequestId);
   }
 
   return data;

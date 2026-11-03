@@ -6,8 +6,20 @@
   "scripts": {
     "dev": "concurrently \"npm run dev --workspace server\" \"npm run dev --workspace client\"",
     "build": "npm run build --workspace client",
+    "build:mobile": "npm run build:check --workspace mobile",
+    "test": "npm run test --workspaces --if-present && node --test scripts/*.test.mjs",
+    "verify": "npm test && npm run build && npm run build:mobile",
+    "audit:security": "npm audit --workspace server --omit=dev --audit-level=high && npm audit --workspace client --omit=dev --audit-level=high && node scripts/audit-mobile-policy.mjs",
     "start": "npm run start --workspace server",
     "db:init": "npm run db:init --workspace server",
+    "db:migrate": "npm run db:migrate --workspace server",
+    "db:migrate:status": "npm run db:migrate:status --workspace server",
+    "db:migrate:check": "npm run db:migrate:check --workspace server",
+    "db:verify-coupons": "npm run db:verify-coupons --workspace server",
+    "db:verify-payments": "npm run db:verify-payments --workspace server",
+    "db:verify-service-fees": "npm run db:verify-service-fees --workspace server",
+    "db:backup": "powershell -ExecutionPolicy Bypass -File scripts/backup-db.ps1",
+    "db:backup:verify": "node scripts/verify-backup.mjs",
     "mobile": "npm run start --workspace mobile"
   },
   "workspaces": [
@@ -16,6 +28,13 @@
     "mobile"
   ],
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "^10.0.6",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "overrides": {
+    "body-parser": "1.20.9",
+    "proxy-addr": "2.0.8",
+    "source-map-js": "1.2.2"
   }
 }

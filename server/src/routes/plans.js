@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { pool, query } from '../db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { generateBoletoPayload } from '../services/finance.js';
+import { validatePlanCreate, validatePlanPatch } from '../services/plan-validation.js';
+import { auditEvent } from '../services/audit.js';
 
 const router = Router();
 
@@ -447,57 +449,32 @@ router.get('/admin/summary', authenticate, authorize('ADMIN'), async (_req, res,
 
 router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const {
-      name,
-      description,
-      targetRole = 'PRESTADOR',
-      monthlyPrice,
-      commissionRate = 0,
-      lateFeeRate = 0,
-      billingDueDays = 3,
-      maxServices,
-      maxRequestsPerMonth,
-      supportLevel,
-      isActive = true
-    } = req.body;
-
-    if (!['CLIENTE', 'PRESTADOR'].includes(targetRole)) {
-      return res.status(400).json({ message: 'Público do plano invalido.' });
-    }
-
-    if (!name || !description || monthlyPrice === undefined) {
-      return res.status(400).json({ message: 'Nome, descrição e mensalidade sao obrigatórios.' });
-    }
-
-    const normalizedLateFeeRate = Number(lateFeeRate || 0);
-    const normalizedBillingDueDays = Number(billingDueDays || 3);
-
-    if (!Number.isFinite(normalizedLateFeeRate) || normalizedLateFeeRate < 0 || normalizedLateFeeRate > 100) {
-      return res.status(400).json({ message: 'Multa por vencimento deve ficar entre 0% e 100%.' });
-    }
-
-    if (!Number.isInteger(normalizedBillingDueDays) || normalizedBillingDueDays < 1 || normalizedBillingDueDays > 90) {
-      return res.status(400).json({ message: 'Vencimento do boleto deve ficar entre 1 e 90 dias.' });
-    }
+    const validation = validatePlanCreate(req.body);
+    if (validation.error) return res.status(400).json({ message: validation.error });
+    const plan = validation.value;
 
     const result = await query(
       `INSERT INTO plans
         (name, description, target_role, monthly_price, commission_rate, late_fee_rate, billing_due_days, max_services, max_requests_per_month, support_level, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        name,
-        description,
-        targetRole,
-        Number(monthlyPrice),
-        targetRole === 'PRESTADOR' ? Number(commissionRate) : 0,
-        normalizedLateFeeRate,
-        normalizedBillingDueDays,
-        targetRole === 'PRESTADOR' && maxServices !== '' && maxServices !== undefined ? Number(maxServices) : null,
-        targetRole === 'CLIENTE' && maxRequestsPerMonth !== '' && maxRequestsPerMonth !== undefined ? Number(maxRequestsPerMonth) : null,
-        supportLevel || 'Padrao',
-        Boolean(isActive)
+        plan.name,
+        plan.description,
+        plan.targetRole,
+        plan.monthlyPrice,
+        plan.commissionRate,
+        plan.lateFeeRate,
+        plan.billingDueDays,
+        plan.maxServices,
+        plan.maxRequestsPerMonth,
+        plan.supportLevel,
+        plan.isActive
       ]
     );
+
+    await auditEvent(req, 'ADMIN_PLAN_CREATED', {
+      metadata: { planId: result.insertId, name: plan.name, targetRole: plan.targetRole }
+    });
 
     return res.status(201).json({ id: result.insertId, message: 'Plano criado com sucesso.' });
   } catch (error) {
@@ -507,87 +484,26 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
 
 router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const {
-      name,
-      description,
-      targetRole,
-      monthlyPrice,
-      commissionRate,
-      lateFeeRate,
-      billingDueDays,
-      maxServices,
-      maxRequestsPerMonth,
-      supportLevel,
-      isActive
-    } = req.body;
-
+    const validation = validatePlanPatch(req.body);
+    if (validation.error) return res.status(400).json({ message: validation.error });
+    const columns = {
+      name: 'name',
+      description: 'description',
+      targetRole: 'target_role',
+      monthlyPrice: 'monthly_price',
+      commissionRate: 'commission_rate',
+      lateFeeRate: 'late_fee_rate',
+      billingDueDays: 'billing_due_days',
+      maxServices: 'max_services',
+      maxRequestsPerMonth: 'max_requests_per_month',
+      supportLevel: 'support_level',
+      isActive: 'is_active'
+    };
     const updates = [];
     const params = [];
-
-    if (name !== undefined) {
-      updates.push('name = ?');
-      params.push(name);
-    }
-
-    if (description !== undefined) {
-      updates.push('description = ?');
-      params.push(description);
-    }
-
-    if (targetRole !== undefined) {
-      if (!['CLIENTE', 'PRESTADOR'].includes(targetRole)) {
-        return res.status(400).json({ message: 'Público do plano invalido.' });
-      }
-      updates.push('target_role = ?');
-      params.push(targetRole);
-    }
-
-    if (monthlyPrice !== undefined) {
-      updates.push('monthly_price = ?');
-      params.push(Number(monthlyPrice));
-    }
-
-    if (commissionRate !== undefined) {
-      updates.push('commission_rate = ?');
-      params.push(Number(commissionRate));
-    }
-
-    if (lateFeeRate !== undefined) {
-      const normalizedLateFeeRate = Number(lateFeeRate);
-      if (!Number.isFinite(normalizedLateFeeRate) || normalizedLateFeeRate < 0 || normalizedLateFeeRate > 100) {
-        return res.status(400).json({ message: 'Multa por vencimento deve ficar entre 0% e 100%.' });
-      }
-      updates.push('late_fee_rate = ?');
-      params.push(normalizedLateFeeRate);
-    }
-
-    if (billingDueDays !== undefined) {
-      const normalizedBillingDueDays = Number(billingDueDays);
-      if (!Number.isInteger(normalizedBillingDueDays) || normalizedBillingDueDays < 1 || normalizedBillingDueDays > 90) {
-        return res.status(400).json({ message: 'Vencimento do boleto deve ficar entre 1 e 90 dias.' });
-      }
-      updates.push('billing_due_days = ?');
-      params.push(normalizedBillingDueDays);
-    }
-
-    if (maxServices !== undefined) {
-      updates.push('max_services = ?');
-      params.push(maxServices === '' ? null : Number(maxServices));
-    }
-
-    if (maxRequestsPerMonth !== undefined) {
-      updates.push('max_requests_per_month = ?');
-      params.push(maxRequestsPerMonth === '' ? null : Number(maxRequestsPerMonth));
-    }
-
-    if (supportLevel !== undefined) {
-      updates.push('support_level = ?');
-      params.push(supportLevel);
-    }
-
-    if (isActive !== undefined) {
-      updates.push('is_active = ?');
-      params.push(Boolean(isActive));
+    for (const [field, value] of Object.entries(validation.value)) {
+      updates.push(`${columns[field]} = ?`);
+      params.push(value);
     }
 
     if (!updates.length) {
@@ -604,6 +520,10 @@ router.patch('/:id', authenticate, authorize('ADMIN'), async (req, res, next) =>
     if (result.affectedRows === 0) {
       return res.status(404).json({ message: 'Plano não encontrado.' });
     }
+
+    await auditEvent(req, 'ADMIN_PLAN_UPDATED', {
+      metadata: { planId: Number(req.params.id), changedFields: Object.keys(validation.value) }
+    });
 
     return res.json({ message: 'Plano atualizado com sucesso.' });
   } catch (error) {

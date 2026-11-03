@@ -5,6 +5,7 @@ import { authenticate, authorize } from '../middleware/auth.js';
 import { auditEvent } from '../services/audit.js';
 import { createSessionToken, revokeOtherSessions, revokeSession } from '../services/sessions.js';
 import { validatePasswordStrength } from '../services/validation.js';
+import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, generateTotpSecret, verifyTotp } from '../services/totp.js';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ router.use(authenticate);
 router.get('/me', async (req, res, next) => {
   try {
     const [user] = await query(
-      `SELECT id, name, email, role, status, failed_login_attempts, locked_until, last_login_at, password_changed_at
+      `SELECT id, name, email, role, status, failed_login_attempts, locked_until, last_login_at, password_changed_at, two_factor_enabled
       FROM users
       WHERE id = ?
       LIMIT 1`,
@@ -34,6 +35,58 @@ router.get('/me', async (req, res, next) => {
       events,
       recommendations: buildRecommendations(user)
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/two-factor/setup', async (req, res, next) => {
+  try {
+    const [user] = await query('SELECT email, two_factor_enabled FROM users WHERE id = ? LIMIT 1', [req.user.id]);
+    if (!user) return res.status(404).json({ message: 'Usuário não encontrado.' });
+    if (user.two_factor_enabled) return res.status(409).json({ message: 'A autenticação em duas etapas já está ativa.' });
+    const secret = generateTotpSecret();
+    await query('UPDATE users SET two_factor_secret = ? WHERE id = ?', [encryptTotpSecret(secret), req.user.id]);
+    await auditEvent(req, 'SECURITY_TWO_FACTOR_SETUP_STARTED');
+    return res.json({ secret, uri: buildTotpUri(secret, user.email), message: 'Chave gerada. Confirme um código para concluir a ativação.' });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/two-factor/enable', async (req, res, next) => {
+  try {
+    const [user] = await query('SELECT two_factor_secret, two_factor_enabled FROM users WHERE id = ? LIMIT 1', [req.user.id]);
+    if (!user?.two_factor_secret) return res.status(409).json({ message: 'Inicie a configuração do autenticador primeiro.' });
+    if (user.two_factor_enabled) return res.json({ message: 'A autenticação em duas etapas já está ativa.' });
+    let valid = false;
+    try { valid = verifyTotp(decryptTotpSecret(user.two_factor_secret), req.body.code); } catch { valid = false; }
+    if (!valid) {
+      await auditEvent(req, 'SECURITY_TWO_FACTOR_ENABLE_FAILED', { severity: 'WARN' });
+      return res.status(400).json({ message: 'Código inválido. Confira o horário do aparelho e tente novamente.' });
+    }
+    await query('UPDATE users SET two_factor_enabled = TRUE WHERE id = ?', [req.user.id]);
+    await revokeOtherSessions(req.user.id, req.user.sessionId);
+    await auditEvent(req, 'SECURITY_TWO_FACTOR_ENABLED');
+    return res.json({ message: 'Autenticação em duas etapas ativada.' });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/two-factor', async (req, res, next) => {
+  try {
+    const [user] = await query('SELECT password_hash, two_factor_secret, two_factor_enabled FROM users WHERE id = ? LIMIT 1', [req.user.id]);
+    if (!user?.two_factor_enabled) return res.json({ message: 'A autenticação em duas etapas já está desativada.' });
+    if (!req.body.password || !(await bcrypt.compare(req.body.password, user.password_hash))) {
+      return res.status(400).json({ message: 'Senha atual inválida.' });
+    }
+    let valid = false;
+    try { valid = verifyTotp(decryptTotpSecret(user.two_factor_secret), req.body.code); } catch { valid = false; }
+    if (!valid) return res.status(400).json({ message: 'Código de autenticação inválido.' });
+    await query('UPDATE users SET two_factor_enabled = FALSE, two_factor_secret = NULL WHERE id = ?', [req.user.id]);
+    await auditEvent(req, 'SECURITY_TWO_FACTOR_DISABLED', { severity: 'WARN' });
+    return res.json({ message: 'Autenticação em duas etapas desativada.' });
   } catch (error) {
     return next(error);
   }
@@ -64,7 +117,7 @@ router.patch('/password', async (req, res, next) => {
 
     if (!user || !(await bcrypt.compare(currentPassword, user.password_hash))) {
       await auditEvent(req, 'SECURITY_PASSWORD_CHANGE_FAILED', { severity: 'WARN' });
-      return res.status(401).json({ message: 'Senha atual inválida.' });
+      return res.status(400).json({ message: 'Senha atual inválida.' });
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
@@ -134,7 +187,9 @@ router.get('/admin/summary', authorize('ADMIN'), async (_req, res, next) => {
         SUM(status = 'BLOQUEADO') AS blocked_users,
         SUM(locked_until IS NOT NULL AND locked_until > NOW()) AS locked_users,
         SUM(failed_login_attempts >= 3) AS users_with_failed_attempts,
-        SUM(password_changed_at < DATE_SUB(NOW(), INTERVAL 180 DAY)) AS stale_passwords
+        SUM(password_changed_at < DATE_SUB(NOW(), INTERVAL 180 DAY)) AS stale_passwords,
+        SUM(two_factor_enabled = TRUE) AS two_factor_users,
+        COUNT(*) AS total_users
       FROM users`
     );
 
@@ -184,6 +239,10 @@ function buildRecommendations(user) {
 
   if (Number(user?.failed_login_attempts || 0) > 0) {
     recommendations.push('Houve tentativa recente de login incorreto. Revise os acessos abaixo.');
+  }
+
+  if (!user?.two_factor_enabled) {
+    recommendations.push('Ative a autenticação em duas etapas para proteger novos logins.');
   }
 
   if (!recommendations.length) {

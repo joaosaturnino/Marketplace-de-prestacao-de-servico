@@ -2,6 +2,8 @@
 
 Marketplace de contratação e gestão de serviços com versão web, app mobile e API própria. O sistema atende três perfis: cliente, prestador e administrador.
 
+Entre os fluxos principais estão catálogo e contratação, agenda sem conflitos, reagendamento com aprovação, mensagens, pagamentos demonstrativos ou por checkout hospedado no Mercado Pago/Stripe, planos e boletos, saques, notificações, suporte, verificação de prestadores, contestações e mediação administrativa.
+
 ## Documentação
 
 - [Visão geral](docs/01-visao-geral.md)
@@ -13,6 +15,7 @@ Marketplace de contratação e gestão de serviços com versão web, app mobile 
 - [Versão mobile](docs/07-mobile.md)
 - [Deploy e publicação](docs/08-deploy.md)
 - [Manual do usuário web e mobile](docs/09-manual-do-usuario.md)
+- [Política técnica de segurança](SECURITY.md)
 
 ## Começo rápido
 
@@ -57,6 +60,16 @@ mobile/      app mobile Expo/React Native
 database/    schema, seed e migrações
 docs/        documentação do projeto
 ```
+
+## Validação completa
+
+Antes de publicar uma alteração, execute:
+
+```bash
+npm run verify
+```
+
+Esse comando roda os testes da API e da web, gera o build web e exporta o bundle Android. O mesmo fluxo é executado automaticamente pelo GitHub Actions em pushes e pull requests.
 
 ## Observações
 
