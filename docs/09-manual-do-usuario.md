@@ -45,7 +45,7 @@ Abra **Contratações > Meus endereços** para cadastrar os locais onde os servi
 4. Informe data e horário, endereço e observações. Escolha PIX, boleto, cartão ou dinheiro, conforme as opções apresentadas.
 5. Confira o valor do serviço, o desconto aplicado e o total a pagar e confirme. A taxa da plataforma é descontada do repasse do prestador e não é acrescentada ao valor do cliente. A solicitação aparece em **Minhas solicitações** ou **Solicitações**.
 
-O sistema registra a forma de pagamento escolhida. Quando Mercado Pago ou Stripe estiver habilitado, o cliente será encaminhado ao checkout seguro e o sistema confirmará o pagamento automaticamente. No modo demonstração, PIX e boletos usam confirmação manual de teste; confirme somente quando souber que o pagamento foi realizado. Para dinheiro, o pagamento ocorre diretamente com o prestador. Nunca informe dados reais de cartão no modo demonstração.
+O sistema registra a forma de pagamento escolhida. Com Mercado Pago habilitado, o PIX gera um QR Code dinâmico no valor exato da cobrança; escaneie pelo aplicativo do banco e confira o valor antes de confirmar. Outros pagamentos online usam checkout seguro e são confirmados automaticamente pelo provedor. No modo demonstração, nenhum QR PIX é pagável; use apenas a confirmação manual de teste. Para dinheiro, o pagamento ocorre diretamente com o prestador. Nunca informe dados reais de cartão no modo demonstração.
 
 ### Acompanhar o atendimento
 

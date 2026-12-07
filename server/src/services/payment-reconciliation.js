@@ -51,9 +51,22 @@ export async function reconcilePendingPayments({ limit = 50, minimumAgeMinutes =
           }
         } else {
           await query(
-            `UPDATE payments SET external_id = COALESCE(?, external_id), external_status = ?, provider_payload = COALESCE(?, provider_payload)
+            `UPDATE payments
+            SET external_id = COALESCE(?, external_id),
+                external_status = ?,
+                provider_payload = IF(
+                  ? IS NULL,
+                  provider_payload,
+                  JSON_SET(COALESCE(provider_payload, JSON_OBJECT()), '$.last_external_status', CAST(? AS JSON))
+                )
             WHERE id = ? AND status = 'PENDENTE'`,
-            [external.externalId, external.status, external.payload ? JSON.stringify(external.payload) : null, payment.id]
+            [
+              external.externalId,
+              external.status,
+              external.payload ? JSON.stringify(external.payload) : null,
+              external.payload ? JSON.stringify(external.payload) : null,
+              payment.id
+            ]
           );
           summary.updated += 1;
         }

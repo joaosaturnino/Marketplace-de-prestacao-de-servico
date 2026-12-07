@@ -41,6 +41,7 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
   const [filters, setFilters] = useState({ search: '', categoryId: '', maxPrice: '', verifiedOnly: false, scheduledAt: '', city: '', minimumRating: '' });
   const [selected, setSelected] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
+  const [requestError, setRequestError] = useState('');
   const [conversation, setConversation] = useState({ request: null, messages: [], text: '', loading: false });
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [requesting, setRequesting] = useState(false);
@@ -121,6 +122,7 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
     if (requesting) return;
 
     setMessage('');
+    setRequestError('');
     setRequesting(true);
 
     try {
@@ -142,13 +144,14 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
         setSelected(null);
         resetRequestForm();
         window.location.assign(result.payment.checkout_url);
-      } else if (!['PIX', 'BOLETO'].includes(requestForm.paymentMethod) || Number(result.payment?.amount || 0) === 0) {
+      } else if (Number(result.payment?.amount || 0) === 0) {
         setSelected(null);
         resetRequestForm();
       }
       await load();
     } catch (error) {
       setMessage(error.message);
+      setRequestError(error.message || 'Não foi possível gerar a cobrança. Verifique a configuração do provedor de pagamento.');
     } finally {
       setRequesting(false);
     }
@@ -165,6 +168,7 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
     });
     setPaymentResult(null);
     setCouponPreview(null);
+    setRequestError('');
   }
 
   async function validateCoupon() {
@@ -552,7 +556,7 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
                   <strong>{currency.format(service.price)}</strong>
                   <span>{service.provider_name} - {service.city || 'Cidade não informada'} {service.state || ''}</span>
                 </div>
-                <button className="card-action" type="button" onClick={() => setSelected(service)}>Solicitar</button>
+                <button className="card-action" type="button" onClick={() => { setSelected(service); setRequestError(''); }}>Solicitar</button>
               </article>
               );
             })}
@@ -590,6 +594,7 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
         couponPreview={couponPreview}
         setCouponPreview={setCouponPreview}
         paymentResult={paymentResult}
+        requestError={requestError}
         requesting={requesting}
         onValidateCoupon={validateCoupon}
         onSubmit={createRequest}

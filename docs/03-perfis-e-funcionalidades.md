@@ -150,7 +150,7 @@ RECUSADO
 Estas contas só existem quando `database/seed-demo.sql` é importado deliberadamente em desenvolvimento. Elas são bloqueadas pela verificação de segurança em produção.
 
 ```txt
-admin@servicos.local / admin123
-cliente@servicos.local / cliente123
-prestador@servicos.local / prestador123
+Administradores (senha admin123): admin@servicos.local, admin.operacao@servicos.local, admin.suporte@servicos.local
+Clientes (senha cliente123): cliente@servicos.local, mariana.cliente@servicos.local, roberto.cliente@servicos.local, ana.cliente@servicos.local
+Prestadores (senha prestador123): prestador@servicos.local, carolina.baba@servicos.local, luciana.faxineira@servicos.local, marcos.faztudo@servicos.local, rafael.eletricista@servicos.local, beatriz.jardineira@servicos.local, fernando.encanador@servicos.local, paulo.pintor@servicos.local, camila.montadora@servicos.local, daniela.manicure@servicos.local
 ```

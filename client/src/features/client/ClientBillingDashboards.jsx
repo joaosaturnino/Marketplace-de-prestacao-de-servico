@@ -4,6 +4,8 @@ import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
 import { formatCell } from '../../components/DataTable.jsx';
 import { PaginatedList } from '../../components/PaginatedList.jsx';
 import { PlanBoleto } from '../payments/PlanBoleto.jsx';
+import { PixQrCode } from '../payments/PixQrCode.jsx';
+import { PaymentGuidance } from '../payments/PaymentGuidance.jsx';
 import { formatPaymentMethod, isBoletoOverdue, sortBoletosByPriority } from '../../utils/commerce.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -66,12 +68,8 @@ export function ClientPaymentsDashboard({ requests, onConfirmPix, enableDemoPaym
                     <small>{request.paid_at ? `Pago em ${formatCell('paid_at', request.paid_at)}` : 'Aguardando'}</small>
                   )}
                 </div>
-                {request.pix_qr_payload && request.payment_status !== 'PAGO' && (
-                  <div className="pix-box compact-pix">
-                    <div className="pix-qr">{request.pix_code}</div>
-                    <span>{request.pix_qr_payload}</span>
-                  </div>
-                )}
+                <PixQrCode payment={request} compact />
+                <PaymentGuidance payment={request} compact />
                 {request.boleto_digitable_line && request.payment_status !== 'PAGO' && (
                   <PlanBoleto payment={request} title="Boleto do serviço" description="Cobrança gerada para esta solicitação." compact />
                 )}

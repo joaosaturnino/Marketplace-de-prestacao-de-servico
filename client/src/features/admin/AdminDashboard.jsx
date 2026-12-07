@@ -33,7 +33,7 @@ import { AdminServiceFeesDashboard } from './AdminServiceFeesDashboard.jsx';
 import { AdminUsersDashboard } from './AdminUsersDashboard.jsx';
 import { AdminWithdrawalsDashboard } from './AdminWithdrawalsDashboard.jsx';
 import { FinanceDashboard } from './FinanceDashboard.jsx';
-import { filterRowsByDateRange } from './admin-report-utils.js';
+import { filterRowsByDateRange, getAdminDateRangePreset } from './admin-report-utils.js';
 import { uniqueById } from '../../utils/collections.js';
 import { buildPartialLoadMessage, hasResource, loadResourceGroup } from '../../utils/resources.js';
 import { readJsonStorage } from '../../utils/storage.js';
@@ -135,6 +135,13 @@ export function AdminDashboard({ view, onNavigate }) {
 
     try {
       const result = await api(`/requests/${id}/pay`, { method: 'PATCH' });
+      const requestId = Number(id);
+      const paidAt = new Date().toISOString();
+      setRequests((current) => current.map((request) => (
+        Number(request.id) === requestId
+          ? { ...request, payment_status: 'PAGO', paid_at: paidAt }
+          : request
+      )));
       setMessage(result.message || 'Pagamento confirmado.');
       await load();
     } catch (error) {
@@ -515,8 +522,34 @@ export function AdminOverviewInsights({ overview, requests, withdrawals }) {
 }
 
 function AdminDateRangeFilter({ value, onChange }) {
+  const presets = [
+    ['today', 'Hoje'],
+    ['last7Days', 'Últimos 7 dias'],
+    ['thisMonth', 'Este mês']
+  ];
+
   return (
     <section className="admin-date-range" aria-label="Filtrar relatórios por período">
+      <div className="admin-date-range-presets" role="group" aria-label="Períodos rápidos">
+        {presets.map(([preset, label]) => {
+          const range = getAdminDateRangePreset(preset);
+          const selected = value.startDate === range.startDate && value.endDate === range.endDate;
+          return (
+            <button
+              className={selected ? 'active' : ''}
+              type="button"
+              key={preset}
+              aria-pressed={selected}
+              onClick={() => {
+                onChange('startDate', range.startDate);
+                onChange('endDate', range.endDate);
+              }}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
       <label>
         <span>Data inicial</span>
         <input

@@ -1,4 +1,6 @@
 import { PlanBoleto } from './PlanBoleto.jsx';
+import { PixQrCode } from './PixQrCode.jsx';
+import { PaymentGuidance } from './PaymentGuidance.jsx';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -17,6 +19,7 @@ export function ServiceRequestModal({
   couponPreview,
   setCouponPreview,
   paymentResult,
+  requestError,
   requesting,
   onValidateCoupon,
   onSubmit,
@@ -57,11 +60,10 @@ export function ServiceRequestModal({
         <label>Pagamento<select value={form.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}>
           <option value="PIX">PIX</option><option value="BOLETO">Boleto</option><option value="CARTAO_CREDITO">Cartão de crédito</option><option value="CARTAO_DEBITO">Cartão de débito</option><option value="DINHEIRO">Dinheiro</option>
         </select></label>
-        {paymentNote && <div className="payment-method-note"><strong>{paymentNote[0]}</strong><span>{paymentNote[1]}</span></div>}
-        {paymentResult?.pix_qr_payload && (
-          <div className="pix-box"><div className="pix-qr" aria-label="Código PIX">{paymentResult.pix_code}</div><div><strong>PIX gerado</strong><span>{paymentResult.pix_qr_payload}</span><small>O pedido fica pendente até a confirmação do pagamento.</small></div></div>
-        )}
-        {paymentResult?.checkout_url && <div className="payment-method-note"><strong>Checkout seguro disponível</strong><span>O pagamento será confirmado automaticamente pelo provedor após a conclusão.</span><a className="primary" href={paymentResult.checkout_url} target="_blank" rel="noreferrer">Continuar para pagamento</a></div>}
+        {paymentNote && !paymentResult && <div className="payment-method-note"><strong>{paymentNote[0]}</strong><span>{paymentNote[1]}</span></div>}
+        {requestError && <div className="form-note warning" role="alert">{requestError}</div>}
+        {paymentResult && <PixQrCode payment={paymentResult} />}
+        {paymentResult && <PaymentGuidance payment={paymentResult} />}
         {(paymentResult?.digitable_line || paymentResult?.boleto_digitable_line) && <PlanBoleto payment={paymentResult} title="Boleto do serviço" description="Use a linha digitável para pagar a solicitação." compact />}
         <div className="modal-actions">
           <button type="button" onClick={onClose}>Cancelar</button>

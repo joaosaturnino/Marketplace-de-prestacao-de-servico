@@ -13,7 +13,7 @@ import { calculateServiceAmounts } from '../services/fees.js';
 import { createNotification } from '../services/notifications.js';
 import { calculateCouponDiscount, normalizeCouponCode, validateCouponAvailability } from '../services/promotions.js';
 import { config } from '../config.js';
-import { createHostedCheckout, normalizePaymentProvider, refundExternalPayment } from '../services/payment-gateways.js';
+import { createHostedCheckout, createMercadoPagoPixPayment, normalizePaymentProvider, refundExternalPayment } from '../services/payment-gateways.js';
 
 const router = Router();
 
@@ -30,6 +30,7 @@ const idempotentRequestSelect = `SELECT
   sr.id, sr.subtotal_amount, sr.discount_amount, sr.total_amount, sr.service_fee_rate,
   p.method, p.status, p.amount, p.provider, p.external_status, p.checkout_url,
   p.pix_code, p.pix_qr_payload, p.boleto_code, p.boleto_digitable_line,
+  JSON_UNQUOTE(JSON_EXTRACT(p.provider_payload, '$.qr_code_base64')) AS pix_qr_base64,
   p.boleto_due_date, p.card_brand, p.card_last4, p.provider_fee_status,
   c.code AS coupon_code
 FROM service_requests sr
@@ -54,6 +55,7 @@ function idempotentRequestResponse(row) {
       checkout_url: row.checkout_url,
       pix_code: row.pix_code,
       pix_qr_payload: row.pix_qr_payload,
+      pix_qr_base64: row.pix_qr_base64,
       boleto_code: row.boleto_code,
       boleto_digitable_line: row.boleto_digitable_line,
       boleto_due_date: row.boleto_due_date,
@@ -86,6 +88,7 @@ router.get('/mine', authenticate, async (req, res, next) => {
         p.method AS payment_method,
         p.pix_code,
         p.pix_qr_payload,
+        JSON_UNQUOTE(JSON_EXTRACT(p.provider_payload, '$.qr_code_base64')) AS pix_qr_base64,
         p.boleto_code,
         p.boleto_digitable_line,
         p.boleto_due_date,
@@ -263,8 +266,10 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       externalId: null,
       externalStatus: null,
       checkoutUrl: null,
-      payload: null
+      payload: null,
+      pixQrBase64: null
     };
+    let pixQrBase64 = null;
 
     if (paymentProvider === 'DEMO' && paymentMethod === 'PIX' && totalAmount > 0) {
       pix = generatePixPayload({ requestId: request.id, amount: totalAmount, payerName: req.user.name });
@@ -280,11 +285,18 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
     }
 
     if (paymentProvider !== 'DEMO' && isOnlinePayment && totalAmount > 0) {
-      gateway = await createHostedCheckout(paymentProvider, {
+      const context = {
         request: { id: request.id, totalAmount, serviceTitle: service.title },
         payer: { name: req.user.name, email: req.user.email },
         paymentMethod
-      });
+      };
+      gateway = paymentProvider === 'MERCADO_PAGO' && paymentMethod === 'PIX'
+        ? await createMercadoPagoPixPayment(context)
+        : await createHostedCheckout(paymentProvider, context);
+      if (gateway.pixPayload) {
+        pix = { code: gateway.externalId, payload: gateway.pixPayload };
+        pixQrBase64 = gateway.pixQrBase64;
+      }
       paymentStatus = 'PENDENTE';
     }
 
@@ -360,6 +372,7 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
         amount: totalAmount,
         pix_code: pix.code,
         pix_qr_payload: pix.payload,
+        pix_qr_base64: pixQrBase64,
         boleto_code: boleto.code,
         boleto_digitable_line: boleto.digitableLine,
         boleto_due_date: boleto.dueDate,

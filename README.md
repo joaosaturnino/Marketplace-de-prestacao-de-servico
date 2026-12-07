@@ -2,7 +2,7 @@
 
 Marketplace de contratação e gestão de serviços com versão web, app mobile e API própria. O sistema atende três perfis: cliente, prestador e administrador.
 
-Entre os fluxos principais estão catálogo e contratação, agenda sem conflitos, reagendamento com aprovação, mensagens, pagamentos demonstrativos ou por checkout hospedado no Mercado Pago/Stripe, planos e boletos, saques, notificações, suporte, verificação de prestadores, contestações e mediação administrativa.
+Entre os fluxos principais estão catálogo e contratação, agenda sem conflitos, reagendamento com aprovação, mensagens, pagamentos demonstrativos, PIX dinâmico com QR Code do Mercado Pago e checkout hospedado no Mercado Pago/Stripe, planos e boletos, saques, notificações, suporte, verificação de prestadores, contestações e mediação administrativa.
 
 ## Documentação
 
@@ -48,10 +48,32 @@ npm run mobile
 ## Contas de teste
 
 ```txt
-admin@servicos.local / admin123
-cliente@servicos.local / cliente123
-prestador@servicos.local / prestador123
+Administradores (senha admin123):
+admin@servicos.local
+admin.operacao@servicos.local
+admin.suporte@servicos.local
+
+Clientes (senha cliente123):
+cliente@servicos.local
+mariana.cliente@servicos.local
+roberto.cliente@servicos.local
+ana.cliente@servicos.local
+
+Prestadores (senha prestador123):
+prestador@servicos.local
+carolina.baba@servicos.local
+luciana.faxineira@servicos.local
+marcos.faztudo@servicos.local
+rafael.eletricista@servicos.local
+beatriz.jardineira@servicos.local
+fernando.encanador@servicos.local
+paulo.pintor@servicos.local
+camila.montadora@servicos.local
+daniela.manicure@servicos.local
 ```
+
+Os serviços de demonstração incluem babá (R$ 200,00, taxa de 20%), faxineira (R$ 250,00, taxa de 25%) e faz-tudo (R$ 400,00, taxa de 30%). Há também novos serviços vinculados aos prestadores já cadastrados, como câmera Wi-Fi, acompanhamento infantil noturno, limpeza pós-obra, reparos, pintura, montagem e cuidados pessoais. Serviços sem taxa específica herdam a taxa padrão de 12% quando não há configuração personalizada.
+Para inserir essas contas e serviços manualmente em um banco já inicializado, execute [database/manual-demo-inserts.sql](database/manual-demo-inserts.sql).
 
 ## Estrutura
 

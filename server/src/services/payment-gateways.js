@@ -104,6 +104,54 @@ async function createMercadoPagoCheckout({ request, payer, paymentMethod }) {
   return { provider: 'MERCADO_PAGO', externalId: data.id, externalStatus: 'created', checkoutUrl: data.init_point || data.sandbox_init_point, payload: { preference_id: data.id } };
 }
 
+export async function createMercadoPagoPixPayment({ request, payer }) {
+  assertPaymentProviderReady('MERCADO_PAGO');
+  const transactionAmount = Number(Number(request.totalAmount).toFixed(2));
+  if (!Number.isFinite(transactionAmount) || transactionAmount <= 0) {
+    throw gatewayError('O valor do pagamento PIX é inválido.', 400);
+  }
+  if (!payer?.email) {
+    throw gatewayError('O e-mail do pagador é obrigatório para gerar o PIX.', 400);
+  }
+
+  const data = await providerFetch('https://api.mercadopago.com/v1/payments', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.integrations.mercadoPago.accessToken}`,
+      'Content-Type': 'application/json',
+      'X-Idempotency-Key': `pix-request-${request.id}`
+    },
+    body: JSON.stringify({
+      transaction_amount: transactionAmount,
+      description: request.serviceTitle || `Serviço #${request.id}`,
+      payment_method_id: 'pix',
+      external_reference: String(request.id),
+      payer: { email: payer.email },
+      metadata: { request_id: String(request.id) },
+      notification_url: `${config.integrations.publicApiUrl}/api/webhooks/payments/mercado-pago`
+    })
+  }, 'Mercado Pago');
+
+  const transactionData = data.point_of_interaction?.transaction_data;
+  if (!data.id || !transactionData?.qr_code || !transactionData?.qr_code_base64) {
+    throw gatewayError('O Mercado Pago não retornou os dados completos do QR Code PIX. Verifique a cobrança no painel do provedor antes de tentar novamente.');
+  }
+
+  return {
+    provider: 'MERCADO_PAGO',
+    externalId: String(data.id),
+    externalStatus: data.status || 'pending',
+    pixPayload: transactionData.qr_code,
+    pixQrBase64: transactionData.qr_code_base64,
+    payload: {
+      payment_id: String(data.id),
+      payment_method_id: data.payment_method_id || 'pix',
+      status: data.status || 'pending',
+      qr_code_base64: transactionData.qr_code_base64
+    }
+  };
+}
+
 async function createStripeCheckout({ request, payer, paymentMethod }) {
   const body = new URLSearchParams();
   body.set('mode', 'payment');

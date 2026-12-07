@@ -61,7 +61,10 @@ async function finishEvent(provider, eventId, status, errorMessage = null) {
 
 async function updateExternalStatus({ provider, requestId, externalId, externalStatus, payload }) {
   await query(
-    `UPDATE payments SET external_id = COALESCE(?, external_id), external_status = ?, provider_payload = ?
+    `UPDATE payments
+    SET external_id = COALESCE(?, external_id),
+        external_status = ?,
+        provider_payload = JSON_SET(COALESCE(provider_payload, JSON_OBJECT()), '$.last_external_status', CAST(? AS JSON))
     WHERE request_id = ? AND provider = ?`,
     [externalId || null, externalStatus || null, JSON.stringify(payload || {}), requestId, provider]
   );

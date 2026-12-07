@@ -46,6 +46,7 @@ export function BrandLockup({ role, userName, variant = 'sidebar' }) {
       </span>
       <div className="brand-copy">
         <strong className="brand-name">É pra <span className="brand-name-accent">já</span></strong>
+        <span className="brand-tagline">Precisou? Encontrou.</span>
         {role && (
           <div className="brand-account">
             <strong className={`role-indicator brand-role ${roleClass}`}>{roles[role]}</strong>

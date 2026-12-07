@@ -29,7 +29,7 @@ Centralizar em um único sistema:
 - **Segurança**: senha forte, autenticação em duas etapas, auditoria de eventos e invalidação de sessões antigas após troca de senha.
 - **Serviços**: catálogo público, cadastro de serviços por prestadores e pausa/ativação.
 - **Solicitações**: contratação, agenda, status e mensagens.
-- **Pagamentos**: modo demonstrativo, checkout hospedado Mercado Pago/Stripe, webhooks assinados, reconciliação e estornos idempotentes.
+- **Pagamentos**: modo demonstrativo, PIX dinâmico com QR Code e valor exato pelo Mercado Pago, checkout hospedado Mercado Pago/Stripe, webhooks assinados, reconciliação e estornos idempotentes.
 - **Planos**: assinaturas para clientes e prestadores, limites, comissões e cobranças.
 - **Boletos**: boletos de serviços e de planos.
 - **Financeiro**: taxas, repasses, saldo do prestador e saques.
@@ -68,7 +68,7 @@ Essa separação permite testar a aplicação sem disputar a porta `3333` e mant
 ## Contas de demonstração
 
 ```txt
-admin@servicos.local / admin123
-cliente@servicos.local / cliente123
-prestador@servicos.local / prestador123
+Administradores (senha admin123): admin@servicos.local, admin.operacao@servicos.local, admin.suporte@servicos.local
+Clientes (senha cliente123): cliente@servicos.local, mariana.cliente@servicos.local, roberto.cliente@servicos.local, ana.cliente@servicos.local
+Prestadores (senha prestador123): prestador@servicos.local, carolina.baba@servicos.local, luciana.faxineira@servicos.local, marcos.faztudo@servicos.local, rafael.eletricista@servicos.local, beatriz.jardineira@servicos.local, fernando.encanador@servicos.local, paulo.pintor@servicos.local, camila.montadora@servicos.local, daniela.manicure@servicos.local
 ```

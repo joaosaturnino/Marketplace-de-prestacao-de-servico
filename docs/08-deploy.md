@@ -164,7 +164,8 @@ O verificador confere localização segura, tamanho mínimo, estrutura reconhec�
 - Monitorar erros `401`, `403` e `500`.
 - Armazenar `JWT_SECRET` em cofre de segredos e manter seu valor estável, pois ele também protege os segredos TOTP.
 - Nunca publicar o modo de pagamento demonstrativo. A API bloqueia pagamentos online simulados quando `NODE_ENV=production`.
-- Não colete números de cartão no sistema. Mercado Pago e Stripe usam checkout hospedado e confirmam a cobrança por webhook assinado.
+- Não colete números de cartão no sistema. PIX pelo Mercado Pago gera cobrança dinâmica e QR Code; os demais pagamentos online usam checkout hospedado. A confirmação ocorre por webhook assinado.
+- Para PIX real, configure `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET` e `PUBLIC_API_URL` com a URL pública HTTPS da API. Cadastre no Mercado Pago o webhook de pagamentos em `PUBLIC_API_URL/api/webhooks/payments/mercado-pago`; o QR só é exibido quando o provedor retorna o código e a imagem válidos.
 - Monitore a tabela `payment_webhook_events`; eventos com estado `FALHOU` podem ser reenviados com segurança graças à idempotência.
 - Cancelamentos de cobranças reais só são marcados como estornados depois que Mercado Pago ou Stripe aceita o reembolso; falhas mantêm o pagamento intacto para tratamento seguro.
 
