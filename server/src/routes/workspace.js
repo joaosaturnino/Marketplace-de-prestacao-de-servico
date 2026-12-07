@@ -4,6 +4,7 @@ import { authenticate, authorize } from '../middleware/auth.js';
 import { auditEvent } from '../services/audit.js';
 import { normalizeText, validateEmail } from '../services/validation.js';
 import { paymentProviderReadiness } from '../services/payment-gateways.js';
+import { lockProviderSchedule, validateAvailabilityBlockInput, validateWeeklyAvailability } from '../services/scheduling.js';
 
 const router = Router();
 
@@ -136,23 +137,117 @@ router.get('/availability', authorize('PRESTADOR'), async (req, res, next) => {
   }
 });
 
-router.put('/availability', authorize('PRESTADOR'), async (req, res, next) => {
-  const slots = Array.isArray(req.body.slots) ? req.body.slots : [];
-  const normalized = slots.map((slot) => ({
-    weekday: Number(slot.weekday),
-    startTime: String(slot.startTime || '').slice(0, 5),
-    endTime: String(slot.endTime || '').slice(0, 5),
-    isActive: Boolean(slot.isActive)
-  }));
-  const uniqueDays = new Set(normalized.map((slot) => slot.weekday));
-  const invalid = normalized.some((slot) => slot.weekday < 0 || slot.weekday > 6 || !/^\d{2}:\d{2}$/.test(slot.startTime) || !/^\d{2}:\d{2}$/.test(slot.endTime) || slot.startTime >= slot.endTime);
-  if (normalized.length !== 7 || uniqueDays.size !== 7 || invalid) {
-    return res.status(400).json({ message: 'Informe horários válidos para todos os dias da semana.' });
+router.get('/availability/blocks', authorize('PRESTADOR'), async (req, res, next) => {
+  try {
+    const rows = await query(
+      `SELECT id, starts_at, ends_at, reason
+      FROM provider_availability_blocks
+      WHERE provider_id = ? AND ends_at >= NOW()
+      ORDER BY starts_at`,
+      [req.user.id]
+    );
+    return res.json(rows);
+  } catch (error) {
+    return next(error);
   }
+});
+
+router.post('/availability/blocks', authorize('PRESTADOR'), async (req, res, next) => {
+  const validation = validateAvailabilityBlockInput(req.body);
+  if (!validation.ok) return res.status(400).json({ message: validation.message });
 
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    if (!await lockProviderSchedule(connection, req.user.id)) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
+    }
+    const [appointments] = await connection.execute(
+      `SELECT sr.id
+      FROM service_requests sr
+      JOIN services s ON s.id = sr.service_id
+      WHERE sr.provider_id = ?
+        AND sr.status IN ('SOLICITADO', 'ACEITO', 'EM_ANDAMENTO')
+        AND sr.scheduled_at < ?
+        AND TIMESTAMPADD(MINUTE, COALESCE(s.duration_minutes, 60), sr.scheduled_at) > ?
+      LIMIT 1
+      FOR UPDATE`,
+      [req.user.id, validation.value.endsAt, validation.value.startsAt]
+    );
+    if (appointments[0]) {
+      await connection.rollback();
+      return res.status(409).json({ message: 'Não é possível bloquear esse período: há um atendimento agendado.' });
+    }
+
+    const [existingBlocks] = await connection.execute(
+      `SELECT id
+      FROM provider_availability_blocks
+      WHERE provider_id = ? AND starts_at < ? AND ends_at > ?
+      LIMIT 1
+      FOR UPDATE`,
+      [req.user.id, validation.value.endsAt, validation.value.startsAt]
+    );
+    if (existingBlocks[0]) {
+      await connection.rollback();
+      return res.status(409).json({ message: 'Esse período já está coberto por outro bloqueio.' });
+    }
+
+    const [result] = await connection.execute(
+      `INSERT INTO provider_availability_blocks (provider_id, starts_at, ends_at, reason)
+      VALUES (?, ?, ?, ?)`,
+      [req.user.id, validation.value.startsAt, validation.value.endsAt, validation.value.reason]
+    );
+    await connection.commit();
+    await auditEvent(req, 'PROVIDER_AVAILABILITY_BLOCK_CREATED', { metadata: { blockId: result.insertId } });
+    return res.status(201).json({ id: result.insertId, message: 'Período bloqueado na agenda.' });
+  } catch (error) {
+    await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+router.delete('/availability/blocks/:id', authorize('PRESTADOR'), async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    if (!await lockProviderSchedule(connection, req.user.id)) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
+    }
+    const [result] = await connection.execute(
+      'DELETE FROM provider_availability_blocks WHERE id = ? AND provider_id = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!result.affectedRows) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Bloqueio não encontrado.' });
+    }
+    await connection.commit();
+    await auditEvent(req, 'PROVIDER_AVAILABILITY_BLOCK_REMOVED', { metadata: { blockId: Number(req.params.id) } });
+    return res.json({ message: 'Bloqueio removido da agenda.' });
+  } catch (error) {
+    await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+router.put('/availability', authorize('PRESTADOR'), async (req, res, next) => {
+  const validation = validateWeeklyAvailability(req.body?.slots);
+  if (!validation.ok) return res.status(400).json({ message: validation.message });
+  const normalized = validation.slots;
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    if (!await lockProviderSchedule(connection, req.user.id)) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
+    }
     for (const slot of normalized) {
       await connection.execute(
         `INSERT INTO provider_availability (provider_id, weekday, start_time, end_time, is_active)
@@ -181,11 +276,44 @@ router.get('/settings', authorize('ADMIN'), async (_req, res, next) => {
   }
 });
 
+router.patch('/settings/service-fee', authorize('ADMIN'), async (req, res, next) => {
+  const rawRate = req.body.serviceFeeRate;
+  const serviceFeeRate = Number(rawRate);
+  if (
+    (typeof rawRate !== 'string' && typeof rawRate !== 'number')
+    || (typeof rawRate === 'string' && !rawRate.trim())
+    || !Number.isFinite(serviceFeeRate)
+    || serviceFeeRate < 0
+    || serviceFeeRate > 100
+  ) {
+    return res.status(400).json({ message: 'A taxa padrão da plataforma deve ficar entre 0% e 100%.' });
+  }
+
+  try {
+    await query(
+      `INSERT INTO platform_settings (setting_key, setting_value, updated_by)
+      VALUES ('service_fee_rate', ?, ?)
+      ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+      [serviceFeeRate.toFixed(2), req.user.id]
+    );
+    await auditEvent(req, 'PLATFORM_SERVICE_FEE_UPDATED', {
+      severity: 'WARN',
+      metadata: { serviceFeeRate }
+    });
+    return res.json({ message: 'Taxa padrão da plataforma atualizada.', serviceFeeRate });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.put('/settings', authorize('ADMIN'), async (req, res, next) => {
   const allowRegistrations = normalizeText(req.body.allow_new_registrations, 5);
   const maintenanceNotice = normalizeText(req.body.maintenance_notice, 240);
   const supportEmail = normalizeText(req.body.support_email, 120).toLowerCase();
   const serviceSlaHours = Number(req.body.service_sla_hours);
+  const hasServiceFeeRate = Object.prototype.hasOwnProperty.call(req.body, 'service_fee_rate');
+  const serviceFeeRateInput = req.body.service_fee_rate;
+  const serviceFeeRate = Number(serviceFeeRateInput);
   const paymentProvider = normalizeText(req.body.payment_provider || 'DEMO', 20).toUpperCase();
   const emailProvider = normalizeText(req.body.email_provider || 'DISABLED', 20).toUpperCase();
   const pushProvider = normalizeText(req.body.push_provider || 'DISABLED', 20).toUpperCase();
@@ -197,6 +325,15 @@ router.put('/settings', authorize('ADMIN'), async (req, res, next) => {
   }
   if (!Number.isInteger(serviceSlaHours) || serviceSlaHours < 1 || serviceSlaHours > 720) {
     return res.status(400).json({ message: 'O SLA deve estar entre 1 e 720 horas.' });
+  }
+  if (hasServiceFeeRate && (
+    (typeof serviceFeeRateInput !== 'string' && typeof serviceFeeRateInput !== 'number')
+    || (typeof serviceFeeRateInput === 'string' && !serviceFeeRateInput.trim())
+    || !Number.isFinite(serviceFeeRate)
+    || serviceFeeRate < 0
+    || serviceFeeRate > 100
+  )) {
+    return res.status(400).json({ message: 'A taxa padrão por serviço deve ficar entre 0% e 100%.' });
   }
   if (!['DEMO', 'MERCADO_PAGO', 'STRIPE'].includes(paymentProvider)
     || !['DISABLED', 'SMTP', 'RESEND'].includes(emailProvider)
@@ -216,6 +353,7 @@ router.put('/settings', authorize('ADMIN'), async (req, res, next) => {
     ['email_provider', emailProvider],
     ['push_provider', pushProvider]
   ];
+  if (hasServiceFeeRate) entries.push(['service_fee_rate', serviceFeeRate.toFixed(2)]);
   const allowedKeys = entries.map(([key]) => key);
 
   const connection = await pool.getConnection();

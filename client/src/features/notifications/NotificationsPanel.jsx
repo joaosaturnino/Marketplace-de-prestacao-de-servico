@@ -1,7 +1,9 @@
 import { Bell, ClipboardList } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
-import { MessageBanner, MetricCard, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { DashboardPageHeader, MessageBanner, MetricCard, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh.js';
 
 const defaultPreferences = {
   email_enabled: true,
@@ -16,13 +18,16 @@ const preferenceOptions = [
   ['push_enabled', 'Notificações no celular', 'Atualizações mesmo quando o aplicativo estiver fechado.'],
   ['service_updates', 'Atualizações de serviços', 'Agenda, propostas e mudanças de status.'],
   ['billing_updates', 'Financeiro e cobranças', 'Pagamentos, boletos, taxas e repasses.'],
-  ['marketing_enabled', 'Novidades e benefícios', 'Campanhas, cupons e novos recursos do Pra Já.']
+  ['marketing_enabled', 'Novidades e benefícios', 'Campanhas, cupons e novos recursos do É pra já.']
 ];
 
 export function NotificationsPanel({ onNavigate }) {
   const [rows, setRows] = useState([]);
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [message, setMessage] = useState('');
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const unread = rows.filter((item) => !item.read_at).length;
 
   async function load() {
@@ -33,14 +38,31 @@ export function NotificationsPanel({ onNavigate }) {
       ]);
       setRows(notifications);
       setPreferences(savedPreferences);
+      setLastUpdated(new Date());
+      setMessage('');
     } catch (error) {
       setMessage(error.message);
     }
   }
 
   useEffect(() => {
-    load();
+    load().finally(() => setInitialLoading(false));
   }, []);
+
+  useAutoRefresh({
+    enabled: !initialLoading,
+    onRefresh: load,
+    onError: (error) => setMessage(error.message)
+  });
+
+  async function refreshNotifications() {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function savePreference(field, checked) {
     const previous = preferences;
@@ -74,8 +96,8 @@ export function NotificationsPanel({ onNavigate }) {
     try {
       const result = await api('/notifications/read-all', { method: 'PATCH' });
       window.dispatchEvent(new Event('notifications:changed'));
-      setMessage(result.message);
       await load();
+      setMessage(result.message);
     } catch (error) {
       setMessage(error.message);
     }
@@ -83,14 +105,8 @@ export function NotificationsPanel({ onNavigate }) {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <span className="eyebrow"><Bell size={16} /> Notificações</span>
-          <h2>Central de notificações</h2>
-          <p>Acompanhe avisos de segurança, operação, pagamentos e atualizações administrativas.</p>
-        </div>
-        <button type="button" onClick={markAll} disabled={!unread}>Marcar todas como lidas</button>
-      </header>
+      <DashboardPageHeader icon={Bell} eyebrow="Notificações" title="Central de notificações" description="Acompanhe avisos de segurança, operação, pagamentos e atualizações administrativas." lastUpdated={lastUpdated} refreshing={refreshing} onRefresh={refreshNotifications} />
+      {unread ? <div className="notification-actions"><span>{unread} aviso(s) não lido(s)</span><button type="button" onClick={markAll}>Marcar todas como lidas</button></div> : null}
       <MessageBanner message={message} />
       <section className="section active-section">
         <div className="section-heading compact-heading">
@@ -113,8 +129,12 @@ export function NotificationsPanel({ onNavigate }) {
           <MetricCard label="Não lidas" value={unread} icon={Bell} />
           <MetricCard label="Total" value={rows.length} icon={ClipboardList} />
         </div>
-        <div className="notification-list">
-          {rows.length ? rows.map((item) => (
+        <PaginatedList
+          items={rows}
+          className="notification-list"
+          label="Paginação de notificações"
+          emptyContent={initialLoading ? <div className="empty" role="status">Carregando notificações...</div> : <div className="empty">Nenhuma notificação no momento.</div>}
+          renderItem={(item) => (
             <article className={`notification-card ${item.read_at ? '' : 'unread'}`} key={item.id}>
               <div>
                 <strong>{item.title}</strong>
@@ -126,8 +146,8 @@ export function NotificationsPanel({ onNavigate }) {
                 <button type="button" onClick={() => markRead(item)}>{item.action_view ? 'Abrir' : 'Lida'}</button>
               </div>
             </article>
-          )) : <div className="empty">Nenhuma notificação no momento.</div>}
-        </div>
+          )}
+        />
       </section>
     </>
   );

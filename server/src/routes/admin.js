@@ -6,6 +6,8 @@ import { auditEvent } from '../services/audit.js';
 import { createNotification } from '../services/notifications.js';
 import { paymentProviderReadiness } from '../services/payment-gateways.js';
 import { reconcilePendingPayments } from '../services/payment-reconciliation.js';
+import { areServiceTitlesSimilar, SERVICE_TITLE_SIMILARITY_THRESHOLD } from '../services/service-matching.js';
+import { calculateOperationalMetrics, parseAdminDateRange } from '../services/admin-metrics.js';
 
 const router = Router();
 
@@ -82,26 +84,45 @@ router.get('/system-health', async (_req, res, next) => {
   }
 });
 
-router.get('/overview', async (_req, res, next) => {
+router.get('/overview', async (req, res, next) => {
   try {
+    const dateRange = parseAdminDateRange(req.query);
+    const dateFilters = [];
+    const dateParams = [];
+    if (dateRange.startDate) {
+      dateFilters.push('created_at >= ?');
+      dateParams.push(dateRange.startDate);
+    }
+    if (dateRange.endDate) {
+      dateFilters.push('created_at < DATE_ADD(?, INTERVAL 1 DAY)');
+      dateParams.push(dateRange.endDate);
+    }
+    const dateWhere = dateFilters.length ? `WHERE ${dateFilters.join(' AND ')}` : '';
+
     const [users] = await query(
       `SELECT
         SUM(role = 'CLIENTE') AS clients,
         SUM(role = 'PRESTADOR') AS providers,
         SUM(role = 'ADMIN') AS admins
-      FROM users`
+      FROM users
+      ${dateWhere}`,
+      dateParams
     );
 
     const [requests] = await query(
       `SELECT
         COUNT(*) AS total_requests,
         SUM(status = 'CONCLUIDO') AS completed_requests,
+        SUM(status IN ('ACEITO', 'EM_ANDAMENTO', 'CONCLUIDO')) AS provider_responded_requests,
+        SUM(status = 'CANCELADO') AS cancelled_requests,
         COALESCE(SUM(subtotal_amount), 0) AS subtotal_volume,
         COALESCE(SUM(discount_amount), 0) AS promotional_discounts,
         COALESCE(SUM(total_amount), 0) AS gross_volume,
         COALESCE(SUM(platform_fee), 0) AS platform_revenue,
         COALESCE(SUM(provider_amount), 0) AS provider_payable
-      FROM service_requests`
+      FROM service_requests
+      ${dateWhere}`,
+      dateParams
     );
 
     const [payments] = await query(
@@ -110,17 +131,27 @@ router.get('/overview', async (_req, res, next) => {
         COALESCE(SUM(status = 'PENDENTE'), 0) AS pending,
         COALESCE(SUM(CASE WHEN status = 'PAGO' THEN amount ELSE 0 END), 0) AS paid_amount,
         COALESCE(SUM(CASE WHEN status = 'PENDENTE' THEN amount ELSE 0 END), 0) AS pending_amount
-      FROM payments`
+      FROM payments
+      ${dateWhere}`,
+      dateParams
     );
 
     const [quality] = await query(
       `SELECT
         COUNT(*) AS reviews,
         COALESCE(ROUND(AVG(rating), 2), 0) AS average_rating
-      FROM reviews`
+      FROM reviews
+      ${dateWhere}`,
+      dateParams
     );
 
-    return res.json({ users, requests, payments, quality });
+    return res.json({
+      users,
+      requests: { ...requests, ...calculateOperationalMetrics(requests) },
+      payments,
+      quality,
+      filters: dateRange
+    });
   } catch (error) {
     return next(error);
   }
@@ -177,146 +208,6 @@ router.get('/transactions', async (_req, res, next) => {
     );
 
     return res.json(rows);
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.get('/plan-billing', async (_req, res, next) => {
-  try {
-    const rows = await query(
-      `SELECT
-        pb.id,
-        pb.user_id,
-        pb.target_role,
-        pb.plan_id,
-        pb.amount,
-        pb.late_fee_rate,
-        pb.status,
-        pb.boleto_code,
-        pb.digitable_line,
-        pb.due_date,
-        pb.paid_at,
-        pb.canceled_at,
-        pb.created_at,
-        u.name AS user_name,
-        u.email AS user_email,
-        p.name AS plan_name
-      FROM plan_billing pb
-      JOIN users u ON u.id = pb.user_id
-      JOIN plans p ON p.id = pb.plan_id
-      ORDER BY pb.created_at DESC`
-    );
-
-    return res.json(rows);
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.patch('/plan-billing/:id/status', async (req, res, next) => {
-  const { status } = req.body;
-
-  if (!['PAGO', 'CANCELADO'].includes(status)) {
-    return res.status(400).json({ message: 'Status de boleto inválido.' });
-  }
-
-  const connection = await pool.getConnection();
-
-  try {
-    await connection.beginTransaction();
-    const [billings] = await connection.execute(
-      `SELECT id, user_id, target_role, plan_id, status
-      FROM plan_billing
-      WHERE id = ?
-      LIMIT 1
-      FOR UPDATE`,
-      [req.params.id]
-    );
-    const billing = billings[0];
-
-    if (!billing) {
-      await connection.rollback();
-      return res.status(404).json({ message: 'Boleto não encontrado.' });
-    }
-
-    if (billing.status !== 'PENDENTE') {
-      await connection.rollback();
-      return res.status(409).json({ message: 'Este boleto já foi finalizado.' });
-    }
-
-    await connection.execute(
-      `UPDATE plan_billing
-      SET status = ?,
-        paid_at = CASE WHEN ? = 'PAGO' THEN NOW() ELSE paid_at END,
-        canceled_at = CASE WHEN ? = 'CANCELADO' THEN NOW() ELSE canceled_at END
-      WHERE id = ?`,
-      [status, status, status, billing.id]
-    );
-
-    const subscriptionTable = billing.target_role === 'CLIENTE' ? 'client_subscriptions' : 'provider_subscriptions';
-    const userField = billing.target_role === 'CLIENTE' ? 'client_id' : 'provider_id';
-
-    if (status === 'PAGO') {
-      await connection.execute(
-        `UPDATE ${subscriptionTable}
-        SET status = 'CANCELADA', ends_at = NOW()
-        WHERE ${userField} = ? AND status = 'ATIVA'`,
-        [billing.user_id]
-      );
-      await connection.execute(
-        `INSERT INTO ${subscriptionTable} (${userField}, plan_id, status, starts_at, ends_at)
-        VALUES (?, ?, 'ATIVA', NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY))`,
-        [billing.user_id, billing.plan_id]
-      );
-    }
-
-    await connection.commit();
-    await auditEvent(req, 'ADMIN_PLAN_BILLING_STATUS_CHANGED', {
-      metadata: { billingId: billing.id, status }
-    });
-    return res.json({
-      message: status === 'PAGO'
-        ? 'Boleto marcado como pago e assinatura ativada.'
-        : 'Boleto cancelado. A assinatura atual foi preservada.'
-    });
-  } catch (error) {
-    await connection.rollback();
-    return next(error);
-  } finally {
-    connection.release();
-  }
-});
-
-router.patch('/plan-billing/:id', async (req, res, next) => {
-  const { dueDate, lateFeeRate } = req.body;
-  const normalizedLateFeeRate = Number(lateFeeRate || 0);
-  const parsedDueDate = new Date(`${dueDate}T00:00:00`);
-
-  if (!dueDate || Number.isNaN(parsedDueDate.getTime())) {
-    return res.status(400).json({ message: 'Informe uma data de vencimento valida.' });
-  }
-
-  if (!Number.isFinite(normalizedLateFeeRate) || normalizedLateFeeRate < 0 || normalizedLateFeeRate > 100) {
-    return res.status(400).json({ message: 'Multa por vencimento deve ficar entre 0% e 100%.' });
-  }
-
-  try {
-    const result = await query(
-      `UPDATE plan_billing
-      SET due_date = ?, late_fee_rate = ?
-      WHERE id = ? AND status = 'PENDENTE'`,
-      [dueDate, normalizedLateFeeRate, req.params.id]
-    );
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Boleto pendente não encontrado.' });
-    }
-
-    await auditEvent(req, 'ADMIN_PLAN_BILLING_RULES_CHANGED', {
-      metadata: { billingId: Number(req.params.id), dueDate, lateFeeRate: normalizedLateFeeRate }
-    });
-    return res.json({ message: 'Vencimento e multa do boleto atualizados.' });
   } catch (error) {
     return next(error);
   }
@@ -449,9 +340,11 @@ router.get('/users', async (_req, res, next) => {
         pp.rating,
         pp.service_fee_rate,
         pp.is_verified,
-        COALESCE(provider_plan.name, client_plan.name) AS plan_name,
-        COALESCE(provider_plan.commission_rate, client_plan.commission_rate) AS commission_rate,
-        COALESCE(pp.service_fee_rate, provider_plan.commission_rate, 12.00) AS effective_service_fee_rate,
+        COALESCE(
+          pp.service_fee_rate,
+          (SELECT CAST(setting_value AS DECIMAL(5,2)) FROM platform_settings WHERE setting_key = 'service_fee_rate'),
+          12.00
+        ) AS effective_service_fee_rate,
         (SELECT COUNT(*) FROM services s WHERE s.provider_id = u.id) AS services_count,
         (SELECT GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ', ')
           FROM services s
@@ -462,10 +355,6 @@ router.get('/users', async (_req, res, next) => {
       FROM users u
       LEFT JOIN client_profiles cp ON cp.user_id = u.id
       LEFT JOIN provider_profiles pp ON pp.user_id = u.id
-      LEFT JOIN provider_subscriptions ps ON ps.provider_id = u.id AND ps.status = 'ATIVA'
-      LEFT JOIN plans provider_plan ON provider_plan.id = ps.plan_id
-      LEFT JOIN client_subscriptions cs ON cs.client_id = u.id AND cs.status = 'ATIVA'
-      LEFT JOIN plans client_plan ON client_plan.id = cs.plan_id
       ORDER BY u.created_at DESC`
     );
 
@@ -596,7 +485,7 @@ router.patch('/providers/:id/service-fee', async (req, res, next) => {
       userId: Number(req.params.id),
       title: 'Taxa de serviço atualizada',
       message: serviceFeeRate === null
-        ? 'Sua taxa personalizada foi removida. A taxa do plano será aplicada.'
+        ? 'Sua taxa personalizada foi removida. As taxas específicas do serviço, da categoria ou da plataforma serão aplicadas conforme a regra vigente.'
         : `A taxa administrativa dos seus serviços foi definida em ${serviceFeeRate.toFixed(2)}%.`,
       type: 'INFO',
       actionView: 'finance'
@@ -604,7 +493,7 @@ router.patch('/providers/:id/service-fee', async (req, res, next) => {
 
     return res.json({
       message: serviceFeeRate === null
-        ? 'Taxa personalizada removida. O plano será usado como padrão.'
+        ? 'Taxa personalizada removida. As taxas específicas do serviço, da categoria ou da plataforma serão aplicadas conforme a regra vigente.'
         : 'Taxa de serviço do prestador atualizada.',
       serviceFeeRate
     });
@@ -614,47 +503,102 @@ router.patch('/providers/:id/service-fee', async (req, res, next) => {
 });
 
 router.patch('/services/:id/service-fee', async (req, res, next) => {
+  let connection;
+  let transactionStarted = false;
   try {
     const rawRate = req.body.serviceFeeRate;
     const serviceFeeRate = rawRate === null || rawRate === '' ? null : Number(rawRate);
 
-    if (serviceFeeRate !== null && (!Number.isFinite(serviceFeeRate) || serviceFeeRate < 0 || serviceFeeRate > 100)) {
+    if (serviceFeeRate !== null && (
+      (typeof rawRate !== 'string' && typeof rawRate !== 'number')
+      || (typeof rawRate === 'string' && !rawRate.trim())
+      || !Number.isFinite(serviceFeeRate)
+      || serviceFeeRate < 0
+      || serviceFeeRate > 100
+    )) {
       return res.status(400).json({ message: 'A taxa específica deve ficar entre 0% e 100%.' });
     }
 
-    const services = await query(
-      `SELECT s.id, s.provider_id, s.title
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [services] = await connection.execute(
+      `SELECT s.id, s.provider_id, s.title, s.category_id
       FROM services s
       JOIN users u ON u.id = s.provider_id AND u.role = 'PRESTADOR'
       WHERE s.id = ?
-      LIMIT 1`,
+      LIMIT 1
+      FOR UPDATE`,
       [req.params.id]
     );
     const service = services[0];
-    if (!service) return res.status(404).json({ message: 'Serviço não encontrado.' });
+    if (!service) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Serviço não encontrado.' });
+    }
 
-    await query('UPDATE services SET service_fee_rate = ? WHERE id = ?', [serviceFeeRate, service.id]);
+    let updatedServices = [service];
+    if (serviceFeeRate !== null) {
+      const [categoryServices] = await connection.execute(
+        `SELECT id, provider_id, title
+        FROM services
+        WHERE category_id = ?
+        FOR UPDATE`,
+        [service.category_id]
+      );
+      updatedServices = categoryServices.filter((candidate) => (
+        Number(candidate.id) === Number(service.id)
+        || areServiceTitlesSimilar(service.title, candidate.title)
+      ));
+    }
+
+    const serviceIds = updatedServices.map((item) => item.id);
+    await connection.execute(
+      `UPDATE services SET service_fee_rate = ? WHERE id IN (${serviceIds.map(() => '?').join(', ')})`,
+      [serviceFeeRate, ...serviceIds]
+    );
+    await connection.commit();
+    transactionStarted = false;
+
     await auditEvent(req, 'ADMIN_SERVICE_FEE_CHANGED', {
       userId: service.provider_id,
-      metadata: { serviceId: service.id, serviceTitle: service.title, serviceFeeRate }
+      metadata: {
+        serviceId: service.id,
+        serviceTitle: service.title,
+        serviceFeeRate,
+        updatedServiceCount: updatedServices.length,
+        matchingScope: serviceFeeRate === null ? null : 'same_category',
+        similarityThreshold: serviceFeeRate === null ? null : SERVICE_TITLE_SIMILARITY_THRESHOLD
+      }
     });
-    await createNotification({
-      userId: service.provider_id,
-      title: 'Taxa específica atualizada',
-      message: serviceFeeRate === null
-        ? `O serviço “${service.title}” voltou a usar a taxa padrão do seu cadastro ou plano.`
-        : `A taxa administrativa do serviço “${service.title}” foi definida em ${serviceFeeRate.toFixed(2)}%.`,
-      type: 'INFO',
-      actionView: 'finance'
-    });
+    const providerIds = [...new Set(updatedServices.map((item) => item.provider_id))];
+    for (const providerId of providerIds) {
+      await createNotification({
+        userId: providerId,
+        title: 'Taxa de serviço atualizada',
+        message: serviceFeeRate === null
+          ? `O serviço “${service.title}” voltou a usar a taxa da categoria, do prestador ou da plataforma.`
+          : updatedServices.length > 1
+            ? `A taxa de ${serviceFeeRate.toFixed(2)}% foi aplicada ao serviço “${service.title}” e a mais ${updatedServices.length - 1} serviço(s) similar(es) da categoria.`
+            : `A taxa administrativa do serviço “${service.title}” foi definida em ${serviceFeeRate.toFixed(2)}%.`,
+        type: 'INFO',
+        actionView: 'finance'
+      });
+    }
 
     return res.json({
-      message: serviceFeeRate === null ? 'Taxa específica removida.' : 'Taxa específica do serviço atualizada.',
+      message: serviceFeeRate === null
+        ? 'Taxa atualizada: a taxa específica foi removida somente deste serviço.'
+        : `Taxa atualizada em ${updatedServices.length} serviço(s) correspondentes da mesma categoria.`,
       serviceId: service.id,
-      serviceFeeRate
+      serviceFeeRate,
+      updatedServiceCount: updatedServices.length
     });
   } catch (error) {
+    if (connection && transactionStarted) await connection.rollback();
     return next(error);
+  } finally {
+    if (connection) connection.release();
   }
 });
 

@@ -19,6 +19,9 @@ export function validateRuntimeConfig(config) {
   if (!Number.isInteger(config.dbPoolSize) || config.dbPoolSize < 1 || config.dbPoolSize > 100) {
     errors.push('DB_POOL_SIZE deve ser um número inteiro entre 1 e 100.');
   }
+  if (!Number.isInteger(config.dbConnectTimeoutMs) || config.dbConnectTimeoutMs < 1_000 || config.dbConnectTimeoutMs > 120_000) {
+    errors.push('DB_CONNECT_TIMEOUT_MS deve ser um número inteiro entre 1000 e 120000.');
+  }
   if (!Number.isFinite(config.paymentReconciliationIntervalMs) || (config.paymentReconciliationIntervalMs !== 0 && config.paymentReconciliationIntervalMs < 60_000)) {
     errors.push('PAYMENT_RECONCILIATION_INTERVAL_MS deve ser 0 ou pelo menos 60000.');
   }

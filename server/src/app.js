@@ -11,8 +11,8 @@ import messageRoutes from './routes/messages.js';
 import notificationRoutes from './routes/notifications.js';
 import operationRoutes from './routes/operations.js';
 import payoutRoutes from './routes/payouts.js';
+import liveUpdateRoutes from './routes/live-updates.js';
 import paymentWebhookRoutes from './routes/payment-webhooks.js';
-import planRoutes from './routes/plans.js';
 import profileRoutes from './routes/profile.js';
 import promotionRoutes from './routes/promotions.js';
 import providerRoutes from './routes/providers.js';
@@ -24,6 +24,7 @@ import supportRoutes from './routes/support.js';
 import verificationRoutes from './routes/verification.js';
 import workspaceRoutes from './routes/workspace.js';
 import { normalizeMetricPath, normalizeRequestId, recordHttpRequest, renderPrometheusMetrics } from './services/observability.js';
+import { publishLiveUpdate } from './services/live-updates.js';
 
 function isAllowedOrigin(origin) {
   if (!origin || config.clientUrls.includes(origin)) return true;
@@ -53,7 +54,13 @@ export function requestContextMiddleware(req, res, next) {
   res.on('finish', () => {
     const durationMs = Math.round(performance.now() - started);
     recordHttpRequest({ method: req.method, path: req.originalUrl, status: res.statusCode, durationMs });
-    if (config.isProduction || res.statusCode >= 400) {
+    const changedData = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
+      && res.statusCode >= 200
+      && res.statusCode < 300
+      && !normalizeMetricPath(req.originalUrl).startsWith('/api/auth/');
+    if (changedData) publishLiveUpdate();
+    const isUnsupportedSocketIoProbe = req.method === 'GET' && /^\/socket\.io\/?$/.test(normalizeMetricPath(req.originalUrl));
+    if (config.isProduction || (res.statusCode >= 400 && !isUnsupportedSocketIoProbe)) {
       console.log(JSON.stringify({ requestId, method: req.method, path: normalizeMetricPath(req.originalUrl), status: res.statusCode, durationMs }));
     }
   });
@@ -137,12 +144,12 @@ export function createApp({ startedAt = new Date() } = {}) {
     res.type('text/plain; version=0.0.4').send(renderPrometheusMetrics());
   });
 
+  app.use('/api/live-updates', liveUpdateRoutes);
   app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, max: 30, keyPrefix: 'auth' }), authRoutes);
   app.use('/api/categories', categoryRoutes);
   app.use('/api/messages', messageRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/operations', operationRoutes);
-  app.use('/api/plans', planRoutes);
   app.use('/api/promotions', promotionRoutes);
   app.use('/api/payouts', payoutRoutes);
   app.use('/api/profile', profileRoutes);

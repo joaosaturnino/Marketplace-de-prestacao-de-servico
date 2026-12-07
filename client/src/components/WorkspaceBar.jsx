@@ -1,7 +1,7 @@
-import { Bell, CheckCircle2, LogOut, Moon, Search, ShieldCheck, Sun, UserCog } from 'lucide-react';
+import { Bell, CheckCircle2, LogOut, PanelLeftClose, PanelLeftOpen, Search, ShieldCheck, UserCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-export function WorkspaceBar({ activeItem, groupLabel, roleLabel, user, theme, unreadNotifications = 0, onOpenNavigation, onNotifications, onProfile, onSecurity, onToggleTheme, onLogout }) {
+export function WorkspaceBar({ activeItem, groupLabel, roleLabel, user, unreadNotifications = 0, sidebarCollapsed, onToggleSidebar, onOpenNavigation, onNotifications, onProfile, onSecurity, onLogout }) {
   const ActiveIcon = activeItem?.icon;
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef(null);
@@ -35,6 +35,16 @@ export function WorkspaceBar({ activeItem, groupLabel, roleLabel, user, theme, u
   return (
     <header className="workspace-bar">
       <div className="workspace-context">
+        <button
+          className="workspace-icon-button workspace-sidebar-toggle"
+          type="button"
+          onClick={onToggleSidebar}
+          title={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+          aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+          aria-pressed={sidebarCollapsed}
+        >
+          {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+        </button>
         <span className="workspace-module-icon" aria-hidden="true">
           {ActiveIcon ? <ActiveIcon size={18} /> : null}
         </span>
@@ -93,10 +103,6 @@ export function WorkspaceBar({ activeItem, groupLabel, roleLabel, user, theme, u
               <nav>
                 <button type="button" onClick={() => runAccountAction(onProfile)}><UserCog size={17} /><span>Meu perfil</span></button>
                 <button type="button" onClick={() => runAccountAction(onSecurity)}><ShieldCheck size={17} /><span>Segurança</span></button>
-                <button type="button" onClick={() => runAccountAction(onToggleTheme)}>
-                  {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-                  <span>{theme === 'dark' ? 'Usar modo claro' : 'Usar modo escuro'}</span>
-                </button>
               </nav>
               <button className="workspace-account-logout" type="button" onClick={() => runAccountAction(onLogout)}>
                 <LogOut size={17} /><span>Sair do sistema</span>

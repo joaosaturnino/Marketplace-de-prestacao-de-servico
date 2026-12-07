@@ -9,7 +9,7 @@ function isBoletoOverdue(boleto) {
   return new Date(`${dueDate}T23:59:59`).getTime() < Date.now();
 }
 
-export function AdminAuditDashboard({ users, requests, withdrawals, planBilling, onNavigate }) {
+export function AdminAuditDashboard({ users, requests, withdrawals, onNavigate }) {
   const openStatuses = ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'];
   const activePastRequests = requests.filter((request) => (
     request.scheduled_at
@@ -17,10 +17,7 @@ export function AdminAuditDashboard({ users, requests, withdrawals, planBilling,
     && openStatuses.includes(request.status)
   ));
   const pendingPayments = requests.filter((request) => (request.payment_status || 'PENDENTE') === 'PENDENTE');
-  const overdueBillings = planBilling.filter((billing) => isBoletoOverdue({
-    ...billing,
-    boletoStatus: billing.status
-  }));
+  const overdueBillings = requests.filter((request) => request.payment_method === 'BOLETO' && isBoletoOverdue(request));
   const missingProfileUsers = users.filter((user) => !user.phone || !user.city || !user.state);
   const unverifiedProviders = users.filter((user) => user.role === 'PRESTADOR' && !user.is_verified);
   const blockedUsers = users.filter((user) => user.status === 'BLOQUEADO');
@@ -43,7 +40,7 @@ export function AdminAuditDashboard({ users, requests, withdrawals, planBilling,
     {
       title: 'Boletos vencidos',
       count: overdueBillings.length,
-      detail: 'Cobranças de planos que precisam de cobrança ou regularização.',
+      detail: 'Cobranças de serviços que precisam de regularização.',
       status: overdueBillings.length ? 'VENCIDO' : 'ATIVO',
       view: 'boletos'
     },

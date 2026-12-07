@@ -17,6 +17,7 @@ const clientUrls = (process.env.CLIENT_URLS || process.env.CLIENT_URL || 'http:/
 const publicApiUrl = (process.env.PUBLIC_API_URL || '').replace(/\/$/, '');
 const publicWebUrl = (process.env.PUBLIC_WEB_URL || 'http://localhost:4173').replace(/\/$/, '');
 const dbPoolSize = Number(process.env.DB_POOL_SIZE || 10);
+const dbConnectTimeoutMs = Number(process.env.DB_CONNECT_TIMEOUT_MS || 10_000);
 const dbTlsEnabled = process.env.DB_SSL === 'true';
 const dbTlsRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
 
@@ -31,6 +32,7 @@ validateRuntimeConfig({
   publicApiUrl,
   publicWebUrl,
   dbPoolSize,
+  dbConnectTimeoutMs,
   dbTlsEnabled
 });
 
@@ -54,7 +56,7 @@ export const config = {
       secretKey: process.env.STRIPE_SECRET_KEY || '',
       webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || ''
     },
-    emailFrom: process.env.EMAIL_FROM || 'Pra Já <noreply@localhost>',
+    emailFrom: process.env.EMAIL_FROM || 'É pra já <noreply@localhost>',
     resendApiKey: process.env.RESEND_API_KEY || '',
     smtp: {
       host: process.env.SMTP_HOST || '',
@@ -69,6 +71,7 @@ export const config = {
     .split(',')
     .map((server) => server.trim())
     .filter(Boolean),
+  dbFallbackHost: (process.env.DB_FALLBACK_HOST || '').trim(),
   db: {
     host: process.env.DB_HOST || 'localhost',
     port: Number(process.env.DB_PORT || 3306),
@@ -78,6 +81,7 @@ export const config = {
     waitForConnections: true,
     connectionLimit: dbPoolSize,
     queueLimit: 0,
+    connectTimeout: dbConnectTimeoutMs,
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
     decimalNumbers: true

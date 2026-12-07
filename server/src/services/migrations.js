@@ -140,6 +140,84 @@ export function splitSqlStatements(source) {
   return statements;
 }
 
+export function splitSqlList(source) {
+  const parts = [];
+  let current = '';
+  let quote = null;
+  let parentheses = 0;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+
+    if (quote) {
+      current += char;
+      if (char === '\\' && next) {
+        current += next;
+        index += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (char === '\'' || char === '"' || char === '`') {
+      quote = char;
+      current += char;
+      continue;
+    }
+    if (char === '(') parentheses += 1;
+    if (char === ')') parentheses = Math.max(0, parentheses - 1);
+    if (char === ',' && parentheses === 0) {
+      if (current.trim()) parts.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function conditionalColumnAdditions(statement) {
+  const alter = statement.match(/^([\s\S]*?\bALTER\s+TABLE\s+`?([a-zA-Z0-9_]+)`?\s+)([\s\S]+)$/i);
+  if (!alter || !/\bADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\b/i.test(alter[3])) return null;
+  return { prefix: alter[1], table: alter[2], clauses: splitSqlList(alter[3]) };
+}
+
+export function normalizeConditionalColumnAdditions(statement, existingColumns = []) {
+  const parsed = conditionalColumnAdditions(statement);
+  if (!parsed) return statement;
+
+  const existing = new Set(existingColumns.map((column) => String(column).toLowerCase()));
+  const clauses = parsed.clauses.flatMap((clause) => {
+    const addition = clause.match(/^ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+`?([a-zA-Z0-9_]+)`?\b/i);
+    if (!addition) return [clause];
+    if (existing.has(addition[1].toLowerCase())) return [];
+    return [clause.replace(/^ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\b/i, 'ADD COLUMN')];
+  });
+
+  return clauses.length ? `${parsed.prefix}${clauses.join(', ')}` : null;
+}
+
+async function executeMigrationStatement(connection, statement) {
+  const parsed = conditionalColumnAdditions(statement);
+  if (!parsed) return connection.query(statement);
+
+  const requestedColumns = parsed.clauses
+    .map((clause) => clause.match(/^ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+`?([a-zA-Z0-9_]+)`?\b/i)?.[1])
+    .filter(Boolean);
+  const placeholders = requestedColumns.map(() => '?').join(', ');
+  const [rows] = await connection.execute(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN (${placeholders})`,
+    [parsed.table, ...requestedColumns]
+  );
+  const compatibleStatement = normalizeConditionalColumnAdditions(statement, rows.map((row) => row.COLUMN_NAME));
+  if (compatibleStatement) await connection.query(compatibleStatement);
+}
+
 export async function applyDatabaseMigrations() {
   const { pool } = await import('../db.js');
   const connection = await pool.getConnection();
@@ -172,7 +250,7 @@ export async function applyDatabaseMigrations() {
 
       const statements = splitSqlStatements(sql);
       for (const statement of statements) {
-        await connection.query(statement);
+        await executeMigrationStatement(connection, statement);
       }
       await connection.execute(
         'INSERT INTO schema_migrations (name, checksum) VALUES (?, ?)',

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Pra Já",
+    "name": "É pra já",
     "slug": "praja-mobile",
     "scheme": "praja",
     "version": "1.0.0",
@@ -14,7 +14,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#087f70"
+        "foregroundImage": "./assets/brand-icon.png",
+        "backgroundColor": "#000000"
       }
     },
     "platforms": [
@@ -23,7 +24,8 @@
     ],
     "plugins": [
       "expo-secure-store",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-font"
     ]
   }
 }

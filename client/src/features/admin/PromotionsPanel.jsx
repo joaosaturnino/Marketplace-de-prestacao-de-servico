@@ -2,6 +2,7 @@ import { CalendarRange, Percent, Plus, Save, Tag } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { DashboardPageHeader, MessageBanner, MetricCard, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 const emptyForm = {
   code: '', description: '', discountType: 'PERCENTUAL', discountValue: '', minimumOrderValue: '0', maximumDiscount: '',
@@ -149,16 +150,20 @@ export function PromotionsPanel() {
 
         <section className="section active-section">
           <div className="section-heading compact-heading"><div><h2>Campanhas cadastradas</h2><p>{rows.length} cupom(ns) com histórico preservado.</p></div></div>
-          <div className="promotion-list">
-            {rows.length ? rows.map((item) => (
+          <PaginatedList
+            items={rows}
+            className="promotion-list"
+            label="Paginação de campanhas"
+            emptyContent={<div className="empty">Nenhuma campanha cadastrada.</div>}
+            renderItem={(item) => (
               <article className={`promotion-card ${item.is_active ? 'is-active' : ''}`} key={item.id}>
                 <div className="promotion-code"><Tag size={16} /><strong>{item.code}</strong></div>
                 <div className="promotion-copy"><strong>{item.description}</strong><span>{item.discount_type === 'FIXO' ? money(item.discount_value) : `${Number(item.discount_value).toFixed(2)}%`} de desconto · mínimo {money(item.minimum_order_value)}</span><small>{Number(item.redemptions_count || 0)} uso(s) · {money(item.granted_discount)} concedidos</small></div>
                 <StatusBadge value={item.is_active ? 'ATIVO' : 'INATIVO'} />
                 <div className="promotion-actions"><button type="button" onClick={() => edit(item)}>Editar</button><button type="button" onClick={() => toggle(item)}>{item.is_active ? 'Pausar' : 'Ativar'}</button></div>
               </article>
-            )) : <div className="empty">Nenhuma campanha cadastrada.</div>}
-          </div>
+            )}
+          />
         </section>
       </div>
     </>

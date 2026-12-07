@@ -79,7 +79,7 @@ Fluxo básico:
 
 O administrador gerencia a plataforma como um todo.
 
-Ele pode definir uma taxa padrão para cada prestador e, quando necessário, uma taxa específica para cada serviço cadastrado. A prioridade aplicada às novas contratações é: taxa do serviço, taxa do prestador, comissão do plano e, por último, o padrão de 12%. Alterações futuras não modificam pedidos já calculados.
+Ao criar uma categoria, informa também a taxa percentual dos serviços dela. Depois, na tela **Taxas de serviços**, administra a taxa padrão da plataforma, as taxas por categoria e prestador e as exceções por serviço. Ao salvar uma taxa específica de serviço, ela também é aplicada a serviços da mesma categoria cujos nomes tenham pelo menos 80% de similaridade; remover a exceção afeta somente o serviço selecionado. A prioridade nas novas contratações é: taxa do serviço, taxa da categoria, taxa do prestador e taxa padrão da plataforma (12% quando não configurada). Alterações futuras não modificam pedidos já calculados.
 
 Funcionalidades principais:
 

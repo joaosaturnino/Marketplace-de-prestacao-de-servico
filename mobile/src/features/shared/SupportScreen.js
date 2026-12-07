@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { roles } from '../../navigation';
 import { labelStatus, when } from '../../formatters.mjs';
 import { Badge, Button, Card, Chip, Empty, Field, Info, Metric, Title } from '../../components/ui';

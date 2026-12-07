@@ -11,17 +11,18 @@ import { decryptTotpSecret, verifyTotp } from '../services/totp.js';
 import { sendConfiguredEmail } from '../services/outbound.js';
 
 const router = Router();
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCK_MINUTES = 15;
 
 router.post('/register', async (req, res, next) => {
-  const { name, email, password, role, phone, city, state, address, document, bio } = req.body;
+  const { name, email, password, role, phone, city, state, address, document, bio, acceptedLegalTerms } = req.body;
   const allowedRoles = ['CLIENTE', 'PRESTADOR'];
   const normalizedName = normalizeText(name, 120);
   const normalizedEmail = normalizeEmail(email);
 
   if (!normalizedName || !normalizedEmail || !password || !allowedRoles.includes(role)) {
     return res.status(400).json({ message: 'Informe nome, email, senha e tipo de cadastro válido.' });
+  }
+  if (acceptedLegalTerms !== true) {
+    return res.status(400).json({ message: 'Para criar sua conta, aceite os Termos de Uso e a Política de Privacidade.' });
   }
   if (!validateEmail(normalizedEmail)) {
     return res.status(400).json({ message: 'Informe um email válido.' });
@@ -68,7 +69,10 @@ router.post('/register', async (req, res, next) => {
     await connection.commit();
 
     const user = { id: userId, name: normalizedName, email: normalizedEmail, role };
-    await auditEvent(req, 'AUTH_REGISTER', { userId, metadata: { role } });
+    await auditEvent(req, 'AUTH_REGISTER', {
+      userId,
+      metadata: { role, acceptedLegalDocuments: ['terms-of-use', 'privacy-policy'] }
+    });
     const session = await createSessionToken(req, user);
     return res.status(201).json({ token: session.token, user });
   } catch (error) {
@@ -98,7 +102,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const users = await query(
-      `SELECT id, name, email, password_hash, role, status, failed_login_attempts, locked_until, two_factor_secret, two_factor_enabled
+      `SELECT id, name, email, password_hash, role, status, two_factor_secret, two_factor_enabled
       FROM users
       WHERE email = ?
       LIMIT 1`,
@@ -106,26 +110,11 @@ router.post('/login', async (req, res, next) => {
     );
     const user = users[0];
 
-    if (user?.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
-      await auditEvent(req, 'AUTH_LOGIN_LOCKED', { userId: user.id, severity: 'WARN' });
-      return res.status(423).json({ message: 'Conta temporariamente bloqueada. Tente novamente mais tarde.' });
-    }
-
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       if (user) {
-        const nextAttempts = Number(user.failed_login_attempts || 0) + 1;
-        const shouldLock = nextAttempts >= MAX_FAILED_ATTEMPTS;
-        await query(
-          `UPDATE users
-          SET failed_login_attempts = ?,
-            locked_until = CASE WHEN ? THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE locked_until END
-          WHERE id = ?`,
-          [nextAttempts, shouldLock, LOCK_MINUTES, user.id]
-        );
-        await auditEvent(req, shouldLock ? 'AUTH_LOGIN_LOCKED_BY_FAILURES' : 'AUTH_LOGIN_FAILED', {
+        await auditEvent(req, 'AUTH_LOGIN_FAILED', {
           userId: user.id,
-          severity: shouldLock ? 'ALERT' : 'WARN',
-          metadata: { attempts: nextAttempts }
+          severity: 'WARN'
         });
       } else {
         await auditEvent(req, 'AUTH_LOGIN_UNKNOWN_EMAIL', { severity: 'WARN', metadata: { email: normalizedEmail } });
@@ -156,7 +145,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     await query(
-      'UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = ?',
+      'UPDATE users SET last_login_at = NOW() WHERE id = ?',
       [user.id]
     );
     await auditEvent(req, 'AUTH_LOGIN_SUCCESS', { userId: user.id });
@@ -191,6 +180,10 @@ router.post('/forgot-password', async (req, res, next) => {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
     await query(
+      'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+      [user.id]
+    );
+    await query(
       `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
       VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`,
       [user.id, tokenHash]
@@ -204,7 +197,7 @@ router.post('/forgot-password', async (req, res, next) => {
       resetUrl.searchParams.set('reset', token);
       emailSent = await sendConfiguredEmail({
         to: user.email,
-        subject: 'Redefina sua senha do Pra Já',
+        subject: 'Redefina sua senha do É pra já',
         text: `Recebemos um pedido para redefinir sua senha. Acesse este link em até 30 minutos: ${resetUrl.toString()}\n\nSe você não fez este pedido, ignore esta mensagem.`
       });
     } catch (error) {
@@ -254,7 +247,7 @@ router.post('/reset-password', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, 12);
     await connection.execute(
       `UPDATE users
-      SET password_hash = ?, password_changed_at = NOW(), failed_login_attempts = 0, locked_until = NULL
+      SET password_hash = ?, password_changed_at = NOW()
       WHERE id = ?`,
       [passwordHash, reset.user_id]
     );

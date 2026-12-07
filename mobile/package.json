@@ -12,14 +12,16 @@
     "build:check": "expo export --platform android --output-dir dist-check"
   },
   "dependencies": {
-    "expo": "~57.0.31",
-    "expo-constants": "~57.0.22",
-    "expo-device": "~57.0.2",
-    "expo-notifications": "~57.0.24",
-    "expo-secure-store": "~57.0.4",
-    "react": "19.2.3",
-    "react-native": "0.86.3",
-    "react-native-safe-area-context": "~5.7.0"
+    "@expo-google-fonts/montserrat": "^0.4.2",
+    "expo": "~58.1.0",
+    "expo-constants": "~58.0.16",
+    "expo-device": "~58.0.5",
+    "expo-font": "~58.0.12",
+    "expo-notifications": "~58.1.10",
+    "expo-secure-store": "~58.0.3",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1"
   },
   "engines": {
     "node": ">=22.13.0"

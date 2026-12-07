@@ -45,9 +45,9 @@ export async function api(path, token, options = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError') {
-      throw new ApiError('Tempo de conexão com a API esgotado.', 0, null, requestId);
+      throw new ApiError('A conexão está demorando mais que o esperado. Tente novamente em alguns instantes.', 408, null, requestId);
     }
-    throw new ApiError('Não foi possível conectar com a API.', 0, null, requestId);
+    throw new ApiError('Estamos com dificuldade para acessar o sistema agora. Tente novamente em alguns instantes.', 0, null, requestId);
   } finally {
     clearTimeout(timeout);
   }

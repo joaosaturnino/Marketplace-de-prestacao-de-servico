@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Empty, Info, Metric, Title } from '../../components/ui';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

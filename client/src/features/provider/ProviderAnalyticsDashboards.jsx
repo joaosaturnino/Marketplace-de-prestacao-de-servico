@@ -2,13 +2,14 @@ import { Banknote, BriefcaseBusiness, CheckCircle2, Clock3, WalletCards } from '
 import { useState } from 'react';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
 import { formatCell } from '../../components/DataTable.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 import { formatFeeStatus, formatPaymentMethod } from '../../utils/commerce.js';
 import { formatDateOnly, formatRatingAverage, formatTimeOnly } from '../../utils/presentation.js';
 import { readJsonStorage } from '../../utils/storage.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function ProviderOverviewDashboard({ services, requests, reviews, planInfo, payoutInfo, financeTotals, onNavigate }) {
+export function ProviderOverviewDashboard({ services, requests, reviews, payoutInfo, financeTotals, onNavigate }) {
   const waitingRequests = requests.filter((request) => request.status === 'SOLICITADO');
   const activeServices = services.filter((service) => service.status === 'ATIVO');
   const pausedServices = services.filter((service) => service.status === 'PAUSADO');
@@ -18,9 +19,6 @@ export function ProviderOverviewDashboard({ services, requests, reviews, planInf
   const nextAgenda = scheduledRequests
     .filter((request) => new Date(request.scheduled_at).getTime() >= Date.now())
     .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())[0];
-  const planLimit = planInfo.subscription?.max_services;
-  const serviceUsage = planLimit ? Math.min(100, Math.round((services.length / Number(planLimit)) * 100)) : 0;
-
   return (
     <section className="overview-grid">
       <article className="overview-hero provider-overview-hero">
@@ -45,8 +43,7 @@ export function ProviderOverviewDashboard({ services, requests, reviews, planInf
         <article className="overview-card">
           <span>Serviços publicados</span>
           <strong>{activeServices.length} ativos</strong>
-          <small>{pausedServices.length} pausados - {planLimit ? `${services.length}/${planLimit} do plano` : 'limite ilimitado'}</small>
-          {planLimit ? <div className="progress-track"><span style={{ width: `${serviceUsage}%` }} /></div> : null}
+          <small>{pausedServices.length} pausados - sem limite de serviços</small>
         </article>
         <article className="overview-card">
           <span>Saldo disponível</span>
@@ -162,8 +159,12 @@ export function ProviderGoalsDashboard({ requests, financeTotals }) {
             <p>Veja quais ofertas mais contribuem para sua receita líquida.</p>
           </div>
         </div>
-        <div className="ranking-list">
-          {serviceRanking.map((item, index) => (
+        <PaginatedList
+          items={serviceRanking}
+          className="ranking-list"
+          label="Paginação do ranking de serviços"
+          emptyContent={<div className="empty compact">Sem atendimentos para ranquear ainda.</div>}
+          renderItem={(item, index) => (
             <article key={item.title}>
               <div>
                 <strong>{index + 1}. {item.title}</strong>
@@ -171,9 +172,8 @@ export function ProviderGoalsDashboard({ requests, financeTotals }) {
               </div>
               <b>{currency.format(item.amount)}</b>
             </article>
-          ))}
-          {serviceRanking.length === 0 && <div className="empty compact">Sem atendimentos para ranquear ainda.</div>}
-        </div>
+          )}
+        />
       </section>
     </section>
   );
@@ -231,8 +231,12 @@ export function ProviderPricingDashboard({ services, requests }) {
             <p>Compare preço, demanda, receita líquida e sugestão comercial.</p>
           </div>
         </div>
-        <div className="pricing-list">
-          {rows.map(({ service, serviceRequests, revenue, averageNet, suggestedPrice, demand, action }) => (
+        <PaginatedList
+          items={rows}
+          className="pricing-list"
+          label="Paginação da análise de preços"
+          emptyContent={<div className="empty compact">Cadastre serviços para analisar precificação.</div>}
+          renderItem={({ service, serviceRequests, revenue, averageNet, suggestedPrice, demand, action }) => (
             <article key={service.id}>
               <div className="pricing-main">
                 <span>{service.category_name}</span>
@@ -249,9 +253,8 @@ export function ProviderPricingDashboard({ services, requests }) {
               <StatusBadge value={action === 'Pode testar reajuste' ? 'ATIVO' : action === 'Melhorar descrição/oferta' ? 'PENDENTE' : 'EM_ANDAMENTO'} />
               <small className="pricing-action">{action} - {serviceRequests.length} atendimento(s)</small>
             </article>
-          ))}
-          {rows.length === 0 && <div className="empty compact">Cadastre serviços para analisar precificação.</div>}
-        </div>
+          )}
+        />
       </section>
     </section>
   );
@@ -309,8 +312,12 @@ export function ProviderClientsDashboard({ requests, onNavigate }) {
             ))}
           </div>
         </div>
-        <div className="client-book-grid">
-          {visibleClients.map((client) => (
+        <PaginatedList
+          items={visibleClients}
+          className="client-book-grid"
+          label="Paginação da carteira de clientes"
+          emptyContent={<div className="empty compact">Nenhum cliente encontrado neste filtro.</div>}
+          renderItem={(client) => (
             <article className="client-book-card" key={client.name}>
               <div>
                 <span>Cliente</span>
@@ -325,9 +332,8 @@ export function ProviderClientsDashboard({ requests, onNavigate }) {
               <small>{client.services.slice(0, 3).join(', ') || 'Sem serviço informado'}</small>
               <button type="button" onClick={() => onNavigate('requests')}>Ver solicitações</button>
             </article>
-          ))}
-          {visibleClients.length === 0 && <div className="empty compact">Nenhum cliente encontrado neste filtro.</div>}
-        </div>
+          )}
+        />
       </section>
     </section>
   );
@@ -386,11 +392,12 @@ export function ProviderFinanceDashboard({ requests, totals, subscription }) {
           </div>
         </div>
 
-        <div className="finance-table">
-          {requests.length === 0 ? (
-            <div className="empty">Nenhum valor financeiro encontrado.</div>
-          ) : (
-            requests.map((request) => (
+        <PaginatedList
+          items={requests}
+          className="finance-table"
+          label="Paginação do extrato financeiro"
+          emptyContent={<div className="empty">Nenhum valor financeiro encontrado.</div>}
+          renderItem={(request) => (
               <article className="finance-row" key={request.id}>
                 <div className="finance-row-main">
                   <strong>{request.service_title}</strong>
@@ -420,9 +427,8 @@ export function ProviderFinanceDashboard({ requests, totals, subscription }) {
                   <small>{request.paid_at ? `Pago em ${formatCell('paid_at', request.paid_at)}` : 'Aguardando pagamento'}</small>
                 </div>
               </article>
-            ))
           )}
-        </div>
+        />
       </section>
     </>
   );

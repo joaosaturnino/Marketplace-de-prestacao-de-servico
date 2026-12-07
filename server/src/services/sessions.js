@@ -32,15 +32,23 @@ export async function createSessionToken(req, user) {
   return { token, sessionId };
 }
 
-export async function touchSession(sessionId) {
+export async function touchSession(sessionId, runQuery = query) {
   if (!sessionId) return true;
-  const result = await query(
+  const result = await runQuery(
     `UPDATE user_sessions
     SET last_seen_at = NOW()
     WHERE id = ? AND revoked_at IS NULL AND expires_at > NOW()`,
     [sessionId]
   );
-  return result.affectedRows > 0;
+  if (result.affectedRows > 0) return true;
+
+  const activeSessions = await runQuery(
+    `SELECT id FROM user_sessions
+    WHERE id = ? AND revoked_at IS NULL AND expires_at > NOW()
+    LIMIT 1`,
+    [sessionId]
+  );
+  return activeSessions.length > 0;
 }
 
 export async function revokeSession(userId, sessionId) {

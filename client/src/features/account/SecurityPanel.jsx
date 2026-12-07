@@ -1,7 +1,8 @@
-import { Clock3, Copy, MonitorSmartphone, Save, ShieldCheck, UsersRound, XCircle } from 'lucide-react';
+import { Clock3, Copy, MonitorSmartphone, Save, ShieldCheck, UsersRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { MessageBanner, MetricCard, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 function formatSecurityEvent(value) {
   const labels = {
@@ -194,10 +195,6 @@ export function SecurityPanel({ user, onSessionUpdate }) {
               <span>Senha alterada em</span>
               <strong>{account.password_changed_at ? new Date(account.password_changed_at).toLocaleDateString('pt-BR') : '-'}</strong>
             </div>
-            <div>
-              <span>Tentativas inválidas</span>
-              <strong>{account.failed_login_attempts || 0}</strong>
-            </div>
           </div>
           <ul className="security-recommendations">
             {(security?.recommendations || ['Carregando recomendações...']).map((item) => (
@@ -265,11 +262,12 @@ export function SecurityPanel({ user, onSessionUpdate }) {
             Encerrar outras sessões
           </button>
         </div>
-        <div className="security-events-list">
-          {sessions.length === 0 ? (
-            <div className="empty">Nenhuma sessão registrada para esta conta.</div>
-          ) : (
-            sessions.map((session) => (
+        <PaginatedList
+          items={sessions}
+          className="security-events-list"
+          label="Paginação das sessões e dispositivos"
+          emptyContent={<div className="empty">Nenhuma sessão registrada para esta conta.</div>}
+          renderItem={(session) => (
               <article key={session.id} className={`security-event-card session-card ${session.current ? 'current' : ''}`}>
                 <div>
                   <strong>{session.current ? 'Dispositivo atual' : formatSessionAgent(session.user_agent)}</strong>
@@ -283,9 +281,8 @@ export function SecurityPanel({ user, onSessionUpdate }) {
                   )}
                 </div>
               </article>
-            ))
           )}
-        </div>
+        />
       </section>
 
       <section className="section active-section">
@@ -293,11 +290,12 @@ export function SecurityPanel({ user, onSessionUpdate }) {
           <h3>Eventos recentes da minha conta</h3>
           <Clock3 size={18} />
         </div>
-        <div className="security-events-list">
-          {events.length === 0 ? (
-            <div className="empty">Nenhum evento de segurança registrado para sua conta.</div>
-          ) : (
-            events.map((event) => (
+        <PaginatedList
+          items={events}
+          className="security-events-list"
+          label="Paginação dos eventos de segurança"
+          emptyContent={<div className="empty">Nenhum evento de segurança registrado para sua conta.</div>}
+          renderItem={(event) => (
               <article key={event.id} className="security-event-card">
                 <div>
                   <strong>{formatSecurityEvent(event.event_type)}</strong>
@@ -308,9 +306,8 @@ export function SecurityPanel({ user, onSessionUpdate }) {
                   <small>{new Date(event.created_at).toLocaleString('pt-BR')}</small>
                 </div>
               </article>
-            ))
           )}
-        </div>
+        />
       </section>
 
       {user.role === 'ADMIN' && (
@@ -321,8 +318,6 @@ export function SecurityPanel({ user, onSessionUpdate }) {
           </div>
           <div className="metrics-grid">
             <MetricCard label="Usuários bloqueados" value={stats.blocked_users || 0} icon={UsersRound} />
-            <MetricCard label="Bloqueios temporários" value={stats.locked_users || 0} icon={ShieldCheck} />
-            <MetricCard label="Falhas de login" value={stats.users_with_failed_attempts || 0} icon={XCircle} />
             <MetricCard label="Senhas antigas" value={stats.stale_passwords || 0} icon={Clock3} />
             <MetricCard label="Contas com 2FA" value={`${stats.two_factor_users || 0} de ${stats.total_users || 0}`} icon={ShieldCheck} />
           </div>
@@ -330,8 +325,11 @@ export function SecurityPanel({ user, onSessionUpdate }) {
           <div className="security-admin-grid">
             <div>
               <h4>Eventos por tipo</h4>
-              <div className="security-events-list compact-list">
-                {eventsByType.map((event) => (
+              <PaginatedList
+                items={eventsByType}
+                className="security-events-list compact-list"
+                label="Paginação dos eventos por tipo"
+                renderItem={(event) => (
                   <article key={`${event.event_type}-${event.severity}`} className="security-event-card">
                     <div>
                       <strong>{formatSecurityEvent(event.event_type)}</strong>
@@ -342,13 +340,16 @@ export function SecurityPanel({ user, onSessionUpdate }) {
                       <strong>{event.total}</strong>
                     </div>
                   </article>
-                ))}
-              </div>
+                )}
+              />
             </div>
             <div>
               <h4>Eventos recentes</h4>
-              <div className="security-events-list compact-list">
-                {recentEvents.map((event) => (
+              <PaginatedList
+                items={recentEvents}
+                className="security-events-list compact-list"
+                label="Paginação dos eventos recentes"
+                renderItem={(event) => (
                   <article key={event.id} className="security-event-card">
                     <div>
                       <strong>{formatSecurityEvent(event.event_type)}</strong>
@@ -359,8 +360,8 @@ export function SecurityPanel({ user, onSessionUpdate }) {
                       <small>{new Date(event.created_at).toLocaleString('pt-BR')}</small>
                     </div>
                   </article>
-                ))}
-              </div>
+                )}
+              />
             </div>
           </div>
         </section>

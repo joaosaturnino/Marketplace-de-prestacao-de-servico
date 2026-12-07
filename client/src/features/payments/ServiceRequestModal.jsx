@@ -26,6 +26,8 @@ export function ServiceRequestModal({
 }) {
   if (!selected) return null;
   const paymentNote = paymentNotes[form.paymentMethod];
+  const discountAmount = Number(couponPreview?.discountAmount || 0);
+  const totalAmount = Number(couponPreview?.totalAmount ?? selected.price);
   const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
 
   return (
@@ -45,6 +47,13 @@ export function ServiceRequestModal({
             <small>De {currency.format(couponPreview.subtotal)} por {currency.format(couponPreview.totalAmount)} · economia de {currency.format(couponPreview.discountAmount)}</small>
           </div>
         )}
+        <div className="payment-method-note request-cost-summary" aria-label="Resumo do valor do serviço">
+          <strong>Resumo do serviço</strong>
+          <span><span>Valor do serviço</span><strong>{currency.format(selected.price)}</strong></span>
+          {discountAmount > 0 && <span><span>Desconto do cupom</span><strong>- {currency.format(discountAmount)}</strong></span>}
+          <span><span>Total a pagar</span><strong>{currency.format(totalAmount)}</strong></span>
+          <small>A taxa da plataforma é descontada do repasse do prestador e não é acrescentada ao valor do cliente.</small>
+        </div>
         <label>Pagamento<select value={form.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}>
           <option value="PIX">PIX</option><option value="BOLETO">Boleto</option><option value="CARTAO_CREDITO">Cartão de crédito</option><option value="CARTAO_DEBITO">Cartão de débito</option><option value="DINHEIRO">Dinheiro</option>
         </select></label>

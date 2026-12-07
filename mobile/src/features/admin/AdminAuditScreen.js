@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Empty, Info, Title } from '../../components/ui';
 
 function when(value) {

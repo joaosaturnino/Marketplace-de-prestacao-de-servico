@@ -1,4 +1,4 @@
-# Segurança do Pra Já
+# Segurança do É pra já
 
 ## Versões cobertas
 

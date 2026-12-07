@@ -1,5 +1,4 @@
 import {
-  Activity,
   Banknote,
   Bell,
   BriefcaseBusiness,
@@ -58,7 +57,6 @@ export const navItems = {
     { id: 'requests', label: 'Minhas solicitações', icon: ClipboardList },
     { id: 'payments', label: 'Pagamentos', icon: CreditCard },
     { id: 'boletos', label: 'Boletos', icon: ReceiptText },
-    { id: 'plans', label: 'Planos', icon: ShieldCheck },
     { id: 'security', label: 'Segurança', icon: LockKeyhole },
     { id: 'profile', label: 'Meu perfil', icon: UserCog }
   ],
@@ -76,7 +74,6 @@ export const navItems = {
     { id: 'finance', label: 'Financeiro', icon: WalletCards },
     { id: 'boletos', label: 'Boletos', icon: ReceiptText },
     { id: 'payouts', label: 'Saques', icon: Banknote },
-    { id: 'plans', label: 'Planos', icon: ShieldCheck },
     { id: 'verification', label: 'Verificação', icon: Send },
     { id: 'reviews', label: 'Avaliações', icon: Star },
     { id: 'agenda', label: 'Agenda', icon: CalendarDays },
@@ -87,7 +84,6 @@ export const navItems = {
   ],
   ADMIN: [
     { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
-    { id: 'health', label: 'Saúde do sistema', icon: Activity },
     { id: 'alerts', label: 'Alertas', icon: Bell },
     { id: 'notifications', label: 'Notificações', icon: Bell },
     { id: 'support', label: 'Suporte', icon: MessageSquareText },
@@ -98,8 +94,8 @@ export const navItems = {
     { id: 'finance', label: 'Financeiro', icon: WalletCards },
     { id: 'boletos', label: 'Boletos', icon: ReceiptText },
     { id: 'withdrawals', label: 'Saques', icon: Banknote },
-    { id: 'plans', label: 'Planos', icon: ShieldCheck },
     { id: 'users', label: 'Usuários', icon: UsersRound },
+    { id: 'service-fees', label: 'Taxas de serviços', icon: Percent },
     { id: 'categories', label: 'Categorias', icon: Tags },
     { id: 'settings', label: 'Configurações', icon: Settings2 },
     { id: 'operations', label: 'Operação', icon: ClipboardList },
@@ -114,21 +110,21 @@ export const navGroups = {
   CLIENTE: [
     { label: 'Principal', icon: LayoutDashboard, items: ['overview', 'alerts', 'notifications', 'support'] },
     { label: 'Contratações', icon: Search, items: ['services', 'providers', 'requests', 'agenda', 'service-center', 'addresses'] },
-    { label: 'Organização', icon: WalletCards, items: ['routine', 'budget', 'payments', 'boletos', 'plans'] },
+    { label: 'Organização', icon: WalletCards, items: ['routine', 'budget', 'payments', 'boletos'] },
     { label: 'Conta', icon: LockKeyhole, items: ['security', 'profile'] }
   ],
   PRESTADOR: [
     { label: 'Principal', icon: LayoutDashboard, items: ['overview', 'alerts', 'notifications', 'support'] },
     { label: 'Operação', icon: BriefcaseBusiness, items: ['services', 'portfolio', 'requests', 'agenda', 'service-center', 'availability', 'clients', 'reviews'] },
     { label: 'Crescimento', icon: Sparkles, items: ['goals', 'pricing'] },
-    { label: 'Financeiro', icon: WalletCards, items: ['finance', 'boletos', 'payouts', 'plans'] },
+    { label: 'Financeiro', icon: WalletCards, items: ['finance', 'boletos', 'payouts'] },
     { label: 'Conta', icon: LockKeyhole, items: ['verification', 'security', 'profile'] }
   ],
   ADMIN: [
-    { label: 'Monitoramento', icon: LayoutDashboard, items: ['overview', 'health', 'alerts', 'notifications', 'audit'] },
+    { label: 'Monitoramento', icon: LayoutDashboard, items: ['overview', 'alerts', 'notifications', 'audit'] },
     { label: 'Atendimento', icon: MessageSquareText, items: ['operations', 'service-center', 'support', 'verifications'] },
-    { label: 'Gestão', icon: WalletCards, items: ['finance', 'boletos', 'withdrawals', 'plans'] },
-    { label: 'Administração', icon: UserCog, items: ['users', 'categories', 'promotions', 'settings', 'reports', 'simulator'] },
+    { label: 'Gestão', icon: WalletCards, items: ['finance', 'boletos', 'withdrawals'] },
+    { label: 'Administração', icon: UserCog, items: ['users', 'service-fees', 'categories', 'promotions', 'settings', 'reports', 'simulator'] },
     { label: 'Conta', icon: LockKeyhole, items: ['security', 'profile'] }
   ]
 };

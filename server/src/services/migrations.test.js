@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildMigrationStatus, migrationChecksum, sortMigrationNames, splitSqlStatements } from './migrations.js';
+import { buildMigrationStatus, migrationChecksum, normalizeConditionalColumnAdditions, sortMigrationNames, splitSqlList, splitSqlStatements } from './migrations.js';
 
 test('ordena somente arquivos de migração válidos', () => {
   assert.deepEqual(
@@ -41,4 +41,16 @@ test('classifica migrações pendentes, modificadas e arquivos ausentes', () => 
 
   assert.deepEqual(status.summary, { applied: 1, pending: 1, modified: 1, missingFiles: 1 });
   assert.deepEqual(status.rows.map((row) => row.status), ['MISSING_FILE', 'APPLIED', 'MODIFIED', 'PENDING']);
+});
+
+test('converte adições condicionais para sintaxe compatível sem repetir colunas existentes', () => {
+  const sql = `ALTER TABLE service_requests
+    ADD COLUMN IF NOT EXISTS subtotal_amount DECIMAL(10,2) NULL,
+    ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0`;
+  const compatible = normalizeConditionalColumnAdditions(sql, ['subtotal_amount']);
+
+  assert.match(compatible, /ADD COLUMN discount_amount/i);
+  assert.doesNotMatch(compatible, /subtotal_amount/i);
+  assert.equal(normalizeConditionalColumnAdditions(sql, ['subtotal_amount', 'discount_amount']), null);
+  assert.deepEqual(splitSqlList('DECIMAL(10,2), ADD COLUMN flag BOOLEAN'), ['DECIMAL(10,2)', 'ADD COLUMN flag BOOLEAN']);
 });

@@ -8,7 +8,8 @@ test('login exige email válido e senha mínima', () => {
 });
 
 test('cadastro exige senha forte e bloqueia durante envio', () => {
-  assert.equal(isMobileAuthSubmittable({ mode: 'register', email: 'pessoa@teste.com', password: 'Senha123' }), true);
+  assert.equal(isMobileAuthSubmittable({ mode: 'register', email: 'pessoa@teste.com', password: 'Senha123' }), false);
+  assert.equal(isMobileAuthSubmittable({ mode: 'register', email: 'pessoa@teste.com', password: 'Senha123', acceptedLegalTerms: true }), true);
   assert.equal(isMobileAuthSubmittable({ mode: 'register', email: 'pessoa@teste.com', password: 'senha123' }), false);
-  assert.equal(isMobileAuthSubmittable({ mode: 'register', email: 'pessoa@teste.com', password: 'Senha123', loading: true }), false);
+  assert.equal(isMobileAuthSubmittable({ mode: 'register', email: 'pessoa@teste.com', password: 'Senha123', acceptedLegalTerms: true, loading: true }), false);
 });

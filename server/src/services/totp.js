@@ -70,7 +70,7 @@ export function decryptTotpSecret(payload) {
 }
 
 export function buildTotpUri(secret, email) {
-  const issuer = 'Pra Ja';
+  const issuer = 'É pra já';
   const label = encodeURIComponent(`${issuer}:${email}`);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }

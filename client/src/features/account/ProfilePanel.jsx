@@ -1,6 +1,7 @@
 import { Download, Save, ShieldCheck, Trash2, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
+import { ConfirmDialog } from '../../components/ConfirmDialog.jsx';
 import { roles } from '../../config/navigation.jsx';
 
 export function ProfilePanel({ user, onSessionUpdate, onLogout }) {
@@ -19,6 +20,7 @@ export function ProfilePanel({ user, onSessionUpdate, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
     async function loadProfile() {
@@ -92,7 +94,6 @@ export function ProfilePanel({ user, onSessionUpdate, onLogout }) {
       setMessage('Confirme sua senha para excluir a conta.');
       return;
     }
-    if (!window.confirm('Excluir sua conta remove os dados pessoais e encerra todas as sessões. Deseja continuar?')) return;
     setDeleting(true);
     setMessage('');
     try {
@@ -105,6 +106,14 @@ export function ProfilePanel({ user, onSessionUpdate, onLogout }) {
       setMessage(error.message);
       setDeleting(false);
     }
+  }
+
+  function requestDeleteAccount() {
+    if (!deletePassword) {
+      setMessage('Confirme sua senha para excluir a conta.');
+      return;
+    }
+    setConfirmDeleteOpen(true);
   }
 
   const relevantFields = [form.name, form.email];
@@ -246,10 +255,23 @@ export function ProfilePanel({ user, onSessionUpdate, onLogout }) {
           <div className="profile-delete-account">
             <div><strong>Excluir minha conta</strong><p>Os dados pessoais serão anonimizados e as sessões encerradas. Registros financeiros obrigatórios permanecem sem identificação pessoal.</p></div>
             <label>Senha atual<input type="password" autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} /></label>
-            <button className="danger" type="button" disabled={deleting} onClick={deleteAccount}><Trash2 size={17} /> {deleting ? 'Excluindo...' : 'Excluir conta'}</button>
+            <button className="danger" type="button" disabled={deleting} onClick={requestDeleteAccount}><Trash2 size={17} /> {deleting ? 'Excluindo...' : 'Excluir conta'}</button>
           </div>
         )}
       </section>
+      {confirmDeleteOpen && (
+        <ConfirmDialog
+          title="Excluir minha conta"
+          description="Excluir sua conta remove os dados pessoais e encerra todas as sessões. Deseja continuar?"
+          confirmLabel="Excluir conta"
+          danger
+          onCancel={() => setConfirmDeleteOpen(false)}
+          onConfirm={() => {
+            setConfirmDeleteOpen(false);
+            deleteAccount();
+          }}
+        />
+      )}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { pool, query } from '../db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { auditEvent } from '../services/audit.js';
 import { createNotification, notifyAdmins } from '../services/notifications.js';
-import { checkScheduleAvailability } from '../services/scheduling.js';
+import { checkScheduleAvailability, lockProviderSchedule } from '../services/scheduling.js';
 import { normalizeText } from '../services/validation.js';
 
 const router = Router();
@@ -21,6 +21,7 @@ router.get('/center', async (req, res, next) => {
     const rows = await query(
       `SELECT sr.id, sr.client_id, sr.provider_id, sr.status, sr.scheduled_at, sr.address,
         sr.total_amount, sr.created_at, s.title AS service_title, s.duration_minutes,
+        p.status AS payment_status,
         client.name AS client_name, provider.name AS provider_name,
         rr.id AS reschedule_id, rr.proposed_by, rr.proposed_at, rr.reason AS reschedule_reason, rr.status AS reschedule_status,
         d.id AS dispute_id, d.category AS dispute_category, d.status AS dispute_status,
@@ -29,6 +30,7 @@ router.get('/center', async (req, res, next) => {
       JOIN services s ON s.id = sr.service_id
       JOIN users client ON client.id = sr.client_id
       JOIN users provider ON provider.id = sr.provider_id
+      LEFT JOIN payments p ON p.request_id = sr.id
       LEFT JOIN request_reschedules rr ON rr.id = (
         SELECT rr2.id FROM request_reschedules rr2 WHERE rr2.request_id = sr.id ORDER BY rr2.created_at DESC LIMIT 1
       )
@@ -52,6 +54,18 @@ router.post('/requests/:id/reschedules', authorize('CLIENTE', 'PRESTADOR'), asyn
   try {
     await connection.beginTransaction();
     const ownerField = req.user.role === 'CLIENTE' ? 'sr.client_id' : 'sr.provider_id';
+    const [owners] = await connection.execute(
+      `SELECT sr.provider_id FROM service_requests sr WHERE sr.id = ? AND ${ownerField} = ? LIMIT 1`,
+      [req.params.id, req.user.id]
+    );
+    if (!owners[0]) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Solicitação não encontrada.' });
+    }
+    if (!await lockProviderSchedule(connection, owners[0].provider_id)) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
+    }
     const [rows] = await connection.execute(
       `SELECT sr.id, sr.client_id, sr.provider_id, sr.status, s.duration_minutes, s.title AS service_title
       FROM service_requests sr JOIN services s ON s.id = sr.service_id
@@ -111,6 +125,23 @@ router.patch('/reschedules/:id', authorize('CLIENTE', 'PRESTADOR', 'ADMIN'), asy
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    const access = req.user.role === 'ADMIN'
+      ? { clause: '', params: [] }
+      : { clause: 'AND (sr.client_id = ? OR sr.provider_id = ?)', params: [req.user.id, req.user.id] };
+    const [owners] = await connection.execute(
+      `SELECT sr.provider_id
+      FROM request_reschedules rr JOIN service_requests sr ON sr.id = rr.request_id
+      WHERE rr.id = ? ${access.clause} LIMIT 1`,
+      [req.params.id, ...access.params]
+    );
+    if (!owners[0]) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Proposta de reagendamento não encontrada.' });
+    }
+    if (!await lockProviderSchedule(connection, owners[0].provider_id)) {
+      await connection.rollback();
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
+    }
     const [rows] = await connection.execute(
       `SELECT rr.*, sr.client_id, sr.provider_id, sr.status AS request_status, s.duration_minutes, s.title AS service_title
       FROM request_reschedules rr

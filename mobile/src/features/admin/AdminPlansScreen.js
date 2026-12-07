@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Chip, Empty, Field, Info, Metric, Title } from '../../components/ui';
 import { roles } from '../../navigation';
 

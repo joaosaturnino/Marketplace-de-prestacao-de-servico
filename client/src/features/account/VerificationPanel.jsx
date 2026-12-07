@@ -2,6 +2,7 @@ import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { MessageBanner, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 export function VerificationPanel({ user }) {
   const [rows, setRows] = useState([]);
@@ -117,8 +118,12 @@ export function VerificationPanel({ user }) {
       )}
 
       <section className="section active-section">
-        <div className="verification-list">
-          {rows.length ? rows.map((item) => (
+        <PaginatedList
+          items={rows}
+          className="verification-list"
+          label="Paginação de verificações"
+          emptyContent={<div className="empty">Nenhuma verificação encontrada.</div>}
+          renderItem={(item) => (
             <article className="verification-card" key={item.id}>
               <div>
                 <strong>{user.role === 'ADMIN' ? item.provider_name : `${item.document_type} ${item.document_number}`}</strong>
@@ -135,8 +140,8 @@ export function VerificationPanel({ user }) {
                 )}
               </div>
             </article>
-          )) : <div className="empty">Nenhuma verificação encontrada.</div>}
-        </div>
+          )}
+        />
       </section>
     </>
   );

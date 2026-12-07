@@ -7,8 +7,9 @@
     "dev": "concurrently \"npm run dev --workspace server\" \"npm run dev --workspace client\"",
     "build": "npm run build --workspace client",
     "build:mobile": "npm run build:check --workspace mobile",
+    "test:e2e": "playwright test",
     "test": "npm run test --workspaces --if-present && node --test scripts/*.test.mjs",
-    "verify": "npm test && npm run build && npm run build:mobile",
+    "verify": "npm test && npm run test:e2e && npm run build && npm run build:mobile",
     "audit:security": "npm audit --workspace server --omit=dev --audit-level=high && npm audit --workspace client --omit=dev --audit-level=high && node scripts/audit-mobile-policy.mjs",
     "start": "npm run start --workspace server",
     "db:init": "npm run db:init --workspace server",
@@ -28,6 +29,7 @@
     "mobile"
   ],
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "concurrently": "^10.0.6",
     "react": "19.2.3",
     "react-dom": "19.2.3"

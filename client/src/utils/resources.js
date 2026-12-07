@@ -19,6 +19,8 @@ export function hasResource(data, key) {
 export function buildPartialLoadMessage(failures) {
   const labels = failures.map((failure) => failure.label).join(', ');
   const offline = failures.some((failure) => failure.error?.status === 0);
-  const detail = offline ? ' Verifique se a API está em execução.' : ' Os demais dados continuam disponíveis.';
-  return `Não foi possível atualizar: ${labels}.${detail}`;
+  const detail = offline
+    ? ' Estamos com dificuldade para acessar o sistema; tente novamente em alguns instantes.'
+    : ' Os demais dados continuam disponíveis.';
+  return `Algumas informações (${labels}) não puderam ser atualizadas agora.${detail}`;
 }

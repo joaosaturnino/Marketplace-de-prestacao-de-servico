@@ -1,7 +1,7 @@
-import { ArrowUpDown, ClipboardList, Download, ReceiptText, ShieldCheck, UsersRound, WalletCards } from 'lucide-react';
+import { ArrowUpDown, ClipboardList, Download, UsersRound, WalletCards } from 'lucide-react';
 import { exportCsv } from '../../components/DataTable.jsx';
 
-export function AdminReportsDashboard({ users, requests, transactions, withdrawals, planBilling, planSummary }) {
+export function AdminReportsDashboard({ users, requests, transactions, withdrawals }) {
   const reportCards = [
     {
       title: 'Usuários',
@@ -31,15 +31,6 @@ export function AdminReportsDashboard({ users, requests, transactions, withdrawa
       filename: 'relatorio-transações.csv'
     },
     {
-      title: 'Boletos de planos',
-      icon: ReceiptText,
-      tone: 'warning',
-      detail: `${planBilling.length} cobranças de assinatura`,
-      rows: planBilling,
-      columns: ['plan_name', 'target_role', 'amount', 'late_fee_rate', 'status', 'due_date', 'paid_at'],
-      filename: 'relatorio-boletos-planos.csv'
-    },
-    {
       title: 'Saques',
       icon: WalletCards,
       tone: 'accent',
@@ -47,15 +38,6 @@ export function AdminReportsDashboard({ users, requests, transactions, withdrawa
       rows: withdrawals,
       columns: ['provider_name', 'provider_email', 'amount', 'method', 'status', 'created_at', 'paid_at'],
       filename: 'relatorio-saques.csv'
-    },
-    {
-      title: 'Planos',
-      icon: ShieldCheck,
-      tone: 'neutral',
-      detail: `${planSummary.plans?.length || 0} planos comerciais`,
-      rows: planSummary.plans || [],
-      columns: ['name', 'target_role', 'monthly_price', 'commission_rate', 'late_fee_rate', 'billing_due_days', 'active_subscriptions', 'monthly_recurring_revenue'],
-      filename: 'relatorio-planos.csv'
     }
   ];
 

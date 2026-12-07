@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { validateScheduledAt } from '../services/scheduling.js';
 
 const router = Router();
 
@@ -30,7 +31,7 @@ function validateServiceInput({ categoryId, title, description, price, durationM
 
 router.get('/', async (req, res, next) => {
   try {
-    const { search = '', categoryId } = req.query;
+    const { search = '', categoryId, scheduledAt } = req.query;
     const params = [];
     const filters = ["s.status = 'ATIVO'", "u.status = 'ATIVO'"];
 
@@ -42,6 +43,44 @@ router.get('/', async (req, res, next) => {
     if (categoryId) {
       filters.push('s.category_id = ?');
       params.push(Number(categoryId));
+    }
+
+    if (scheduledAt !== undefined) {
+      const scheduleValidation = validateScheduledAt(scheduledAt);
+      if (!scheduleValidation.ok) return res.status(400).json({ message: scheduleValidation.message });
+
+      filters.push(`(
+        NOT EXISTS (SELECT 1 FROM provider_availability pa WHERE pa.provider_id = s.provider_id)
+        OR EXISTS (
+          SELECT 1
+          FROM provider_availability pa
+          WHERE pa.provider_id = s.provider_id
+            AND pa.weekday = DAYOFWEEK(?) - 1
+            AND pa.is_active = TRUE
+            AND TIME(?) >= pa.start_time
+            AND TIME(TIMESTAMPADD(MINUTE, COALESCE(s.duration_minutes, 60), ?)) <= pa.end_time
+        )
+      )`);
+      params.push(scheduledAt, scheduledAt, scheduledAt);
+      filters.push(`NOT EXISTS (
+        SELECT 1
+        FROM provider_availability_blocks pab
+        WHERE pab.provider_id = s.provider_id
+          AND pab.starts_at < TIMESTAMPADD(MINUTE, COALESCE(s.duration_minutes, 60), ?)
+          AND pab.ends_at > ?
+      )`);
+      params.push(scheduledAt, scheduledAt);
+      filters.push(`NOT EXISTS (
+        SELECT 1
+        FROM service_requests sr
+        JOIN services booked_service ON booked_service.id = sr.service_id
+        WHERE sr.provider_id = s.provider_id
+          AND sr.status IN ('SOLICITADO', 'ACEITO', 'EM_ANDAMENTO')
+          AND sr.scheduled_at IS NOT NULL
+          AND ? < TIMESTAMPADD(MINUTE, COALESCE(booked_service.duration_minutes, 60), sr.scheduled_at)
+          AND TIMESTAMPADD(MINUTE, COALESCE(s.duration_minutes, 60), ?) > sr.scheduled_at
+      )`);
+      params.push(scheduledAt, scheduledAt);
     }
 
     const services = await query(
@@ -97,48 +136,6 @@ router.post('/', authenticate, authorize('PRESTADOR'), async (req, res, next) =>
     const validationMessage = validateServiceInput({ categoryId, title, description, price, durationMinutes });
     if (validationMessage) {
       return res.status(400).json({ message: validationMessage });
-    }
-
-    const [subscription] = await query(
-      `SELECT p.max_services
-      FROM provider_subscriptions ps
-      JOIN plans p ON p.id = ps.plan_id
-      WHERE ps.provider_id = ?
-        AND ps.status = 'ATIVA'
-        AND (ps.ends_at IS NULL OR ps.ends_at > NOW())
-        AND p.target_role = 'PRESTADOR'
-        AND p.is_active = TRUE
-        AND (
-          p.monthly_price = 0
-          OR EXISTS (
-            SELECT 1
-            FROM plan_billing pb
-            WHERE pb.user_id = ps.provider_id
-              AND pb.target_role = 'PRESTADOR'
-              AND pb.plan_id = ps.plan_id
-              AND pb.status = 'PAGO'
-          )
-        )
-      ORDER BY ps.created_at DESC
-      LIMIT 1`,
-      [req.user.id]
-    );
-
-    if (!subscription) {
-      return res.status(403).json({ message: 'Escolha um plano antes de cadastrar novos serviços.' });
-    }
-
-    if (subscription.max_services !== null) {
-      const [usage] = await query(
-        'SELECT COUNT(*) AS services_count FROM services WHERE provider_id = ?',
-        [req.user.id]
-      );
-
-      if (Number(usage.services_count || 0) >= Number(subscription.max_services)) {
-        return res.status(403).json({
-          message: 'Você atingiu o limite de serviços do seu plano. Altere o plano para publicar mais.'
-        });
-      }
     }
 
     const result = await query(

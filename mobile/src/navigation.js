@@ -17,7 +17,6 @@ export const nav = {
     ['requests', 'Solicitações'],
     ['payments', 'Pagamentos'],
     ['boletos', 'Boletos'],
-    ['plans', 'Planos'],
     ['security', 'Segurança'],
     ['profile', 'Perfil']
   ],
@@ -35,7 +34,6 @@ export const nav = {
     ['finance', 'Financeiro'],
     ['boletos', 'Boletos'],
     ['payouts', 'Saques'],
-    ['plans', 'Planos'],
     ['verification', 'Verificação'],
     ['reviews', 'Avaliações'],
     ['agenda', 'Agenda'],
@@ -46,7 +44,6 @@ export const nav = {
   ],
   ADMIN: [
     ['overview', 'Resumo'],
-    ['health', 'Saúde do sistema'],
     ['alerts', 'Alertas'],
     ['notifications', 'Notificações'],
     ['support', 'Suporte'],
@@ -57,7 +54,6 @@ export const nav = {
     ['finance', 'Financeiro'],
     ['boletos', 'Boletos'],
     ['withdrawals', 'Saques'],
-    ['plans', 'Planos'],
     ['verifications', 'Verificações'],
     ['users', 'Usuários'],
     ['categories', 'Categorias'],
@@ -78,26 +74,25 @@ export const bottomNav = {
 export const menuGroups = {
   CLIENTE: [
     ['Principal', ['overview', 'alerts', 'notifications', 'support', 'services', 'providers', 'requests', 'agenda', 'service-center', 'addresses']],
-    ['Organização', ['routine', 'budget', 'payments', 'boletos', 'plans']],
+    ['Organização', ['routine', 'budget', 'payments', 'boletos']],
     ['Conta', ['security', 'profile']]
   ],
   PRESTADOR: [
     ['Principal', ['overview', 'alerts', 'notifications', 'support', 'requests', 'agenda', 'service-center', 'availability', 'services', 'portfolio']],
     ['Crescimento', ['goals', 'pricing', 'clients', 'reviews']],
-    ['Financeiro', ['finance', 'boletos', 'payouts', 'plans']],
+    ['Financeiro', ['finance', 'boletos', 'payouts']],
     ['Conta', ['verification', 'security', 'profile']]
   ],
   ADMIN: [
-    ['Principal', ['overview', 'health', 'alerts', 'notifications', 'support', 'audit', 'operations', 'service-center']],
+    ['Principal', ['overview', 'alerts', 'notifications', 'support', 'audit', 'operations', 'service-center']],
     ['Gestão', ['simulator', 'promotions', 'reports', 'finance', 'boletos']],
-    ['Administração', ['withdrawals', 'plans', 'verifications', 'users', 'categories', 'settings']],
+    ['Administração', ['withdrawals', 'verifications', 'users', 'categories', 'settings']],
     ['Conta', ['security', 'profile']]
   ]
 };
 
 export const routeDetails = {
   overview: ['RS', 'Painel inicial e indicadores principais'],
-  health: ['SD', 'API, banco, sessões, integrações e filas'],
   alerts: ['AL', 'Pendências importantes e ações recomendadas'],
   notifications: ['NT', 'Atualizações e avisos da sua conta'],
   support: ['SP', 'Chamados, respostas e atendimento da plataforma'],
@@ -112,7 +107,6 @@ export const routeDetails = {
   requests: ['PD', 'Solicitações e status de atendimento'],
   payments: ['PG', 'Formas de pagamento e confirmações'],
   boletos: ['BL', 'Cobranças por boleto'],
-  plans: ['PL', 'Planos, limites e assinaturas'],
   verification: ['VF', 'Envio de dados para análise cadastral'],
   verifications: ['VF', 'Análise documental de prestadores'],
   security: ['SG', 'Senha, acessos e verificações de segurança'],
@@ -138,7 +132,6 @@ export const routeDetails = {
 
 export const routeIcons = {
   overview: 'dashboard',
-  health: 'alert',
   alerts: 'alert',
   notifications: 'alert',
   support: 'chat',
@@ -153,7 +146,6 @@ export const routeIcons = {
   requests: 'list',
   payments: 'card',
   boletos: 'receipt',
-  plans: 'shield',
   verification: 'shield',
   verifications: 'shield',
   security: 'shield',

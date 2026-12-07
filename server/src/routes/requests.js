@@ -147,74 +147,16 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       }
     }
 
-    const [providerSettings] = await connection.execute("SELECT setting_value FROM platform_settings WHERE setting_key = 'payment_provider' LIMIT 1");
-    paymentProvider = normalizePaymentProvider(providerSettings[0]?.setting_value);
+    const [platformSettings] = await connection.execute(
+      "SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ('payment_provider', 'service_fee_rate')"
+    );
+    const settings = Object.fromEntries(platformSettings.map((setting) => [setting.setting_key, setting.setting_value]));
+    paymentProvider = normalizePaymentProvider(settings.payment_provider);
     if (config.isProduction && isOnlinePayment && paymentProvider === 'DEMO') {
       await connection.rollback();
       return res.status(503).json({
         message: 'O modo demonstração não pode processar pagamentos online em produção. Configure Mercado Pago ou Stripe.'
       });
-    }
-
-    const [subscriptions] = await connection.execute(
-      `SELECT p.id, p.max_requests_per_month
-      FROM client_subscriptions cs
-      JOIN plans p ON p.id = cs.plan_id
-      WHERE cs.client_id = ?
-        AND cs.status = 'ATIVA'
-        AND (cs.ends_at IS NULL OR cs.ends_at > NOW())
-        AND p.target_role = 'CLIENTE'
-        AND p.is_active = TRUE
-        AND (
-          p.monthly_price = 0
-          OR EXISTS (
-            SELECT 1
-            FROM plan_billing pb
-            WHERE pb.user_id = cs.client_id
-              AND pb.target_role = 'CLIENTE'
-              AND pb.plan_id = cs.plan_id
-              AND pb.status = 'PAGO'
-          )
-        )
-      ORDER BY cs.created_at DESC
-      LIMIT 1`,
-      [req.user.id]
-    );
-    let clientPlan = subscriptions[0];
-
-    if (!clientPlan) {
-      const [freePlans] = await connection.execute(
-        `SELECT id, max_requests_per_month
-        FROM plans
-        WHERE target_role = 'CLIENTE' AND monthly_price = 0 AND is_active = TRUE
-        ORDER BY id ASC
-        LIMIT 1`
-      );
-      clientPlan = freePlans[0];
-
-      if (clientPlan) {
-        await connection.execute(
-          `INSERT INTO client_subscriptions (client_id, plan_id, status, starts_at, ends_at)
-          VALUES (?, ?, 'ATIVA', NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY))`,
-          [req.user.id, clientPlan.id]
-        );
-      }
-    }
-
-    if (clientPlan?.max_requests_per_month !== null && clientPlan?.max_requests_per_month !== undefined) {
-      const [usageRows] = await connection.execute(
-        `SELECT COUNT(*) AS requests_count
-        FROM service_requests
-        WHERE client_id = ? AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')`,
-        [req.user.id]
-      );
-
-      if (Number(usageRows[0]?.requests_count || 0) >= Number(clientPlan.max_requests_per_month)) {
-        await connection.rollback();
-        return res.status(403).json({
-          message: 'Você atingiu o limite mensal do seu plano de cliente. Altere o plano para solicitar mais serviços.'
-        });
-      }
     }
 
     const [services] = await connection.execute(
@@ -226,15 +168,11 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
         s.duration_minutes,
         s.service_fee_rate AS service_specific_fee_rate,
         pp.service_fee_rate AS custom_service_fee_rate,
-        p.commission_rate AS plan_commission_rate
+        c.service_fee_rate AS category_fee_rate
       FROM services s
+      JOIN service_categories c ON c.id = s.category_id
       LEFT JOIN provider_profiles pp ON pp.user_id = s.provider_id
-      LEFT JOIN provider_subscriptions ps
-        ON ps.provider_id = s.provider_id AND ps.status = 'ATIVA' AND (ps.ends_at IS NULL OR ps.ends_at > NOW())
-      LEFT JOIN plans p
-        ON p.id = ps.plan_id AND p.target_role = 'PRESTADOR' AND p.is_active = TRUE
       WHERE s.id = ? AND s.status = 'ATIVO'
-      ORDER BY ps.created_at DESC
       LIMIT 1`,
       [serviceId]
     );
@@ -281,7 +219,8 @@ router.post('/', authenticate, authorize('CLIENTE'), async (req, res, next) => {
       discountedTotal,
       service.service_specific_fee_rate,
       service.custom_service_fee_rate,
-      service.plan_commission_rate
+      settings.service_fee_rate,
+      service.category_fee_rate
     );
 
     const [requestResult] = await connection.execute(

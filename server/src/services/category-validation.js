@@ -18,6 +18,22 @@ export function validateCategoryInput(input = {}, { partial = false } = {}) {
     value.description = description || null;
   }
 
+  if (!partial || input.serviceFeeRate !== undefined) {
+    const rawRate = input.serviceFeeRate;
+    if (partial && (rawRate === null || rawRate === '')) {
+      value.serviceFeeRate = null;
+    } else {
+      if ((typeof rawRate !== 'string' && typeof rawRate !== 'number') || !String(rawRate).trim()) {
+        return { error: 'Informe uma taxa entre 0 e 100%.', value: null };
+      }
+      const serviceFeeRate = Number(rawRate);
+      if (!Number.isFinite(serviceFeeRate) || serviceFeeRate < 0 || serviceFeeRate > 100) {
+        return { error: 'Informe uma taxa entre 0 e 100%.', value: null };
+      }
+      value.serviceFeeRate = serviceFeeRate;
+    }
+  }
+
   if (partial && !Object.keys(value).length) {
     return { error: 'Informe ao menos um campo para atualizar.', value: null };
   }

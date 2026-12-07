@@ -1,7 +1,7 @@
 USE prestáção_serviços;
 
 INSERT IGNORE INTO users (id, name, email, password_hash, role, status) VALUES
-  (1, 'Administrador', 'admin@servicos.local', '$2a$10$5syVCEBTcwN5MjXqsUFB0eiIO6qPiJvSOgFZNOmPzZ/9SUz1NHk1y', 'ADMIN', 'ATIVO'),
+  (1, 'Administrador', 'admin@servicos.local', '$2a$10$8aWexE3E8nA09pPHo0ZfgObMxyJFknNI7eapnpTTD2igiwTreSiZi', 'ADMIN', 'ATIVO'),
   (2, 'Cliente Exemplo', 'cliente@servicos.local', '$2a$10$lMkjiJxCrooq3PYrwXv/qOGKqW243NMX3vSW.l1JRJQ3iS0hrW.Yy', 'CLIENTE', 'ATIVO'),
   (3, 'Prestador Exemplo', 'prestador@servicos.local', '$2a$10$51Ul6lEQzSPVikt8Ho2pTOqeFcSRmxpBXJUeGMyOlfTN8MKE0tS0.', 'PRESTADOR', 'ATIVO');
 

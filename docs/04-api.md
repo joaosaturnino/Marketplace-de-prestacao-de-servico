@@ -60,6 +60,8 @@ Base: `/api/categories`
 | POST | `/` | Admin | Cria categoria. |
 | PATCH | `/:id` | Admin | Atualiza categoria. |
 
+`POST /` exige `serviceFeeRate` entre 0 e 100. `PATCH /:id` também aceita esse campo; envie `null` para remover a taxa específica da categoria.
+
 ## Serviços
 
 Base: `/api/services`
@@ -71,6 +73,8 @@ Base: `/api/services`
 | POST | `/` | Prestador | Cria serviço. |
 | PATCH | `/:id` | Prestador | Atualiza serviço. |
 | PATCH | `/:id/status` | Prestador | Ativa ou pausa serviço. |
+
+`GET /` aceita `scheduledAt` em formato de data e hora local (`YYYY-MM-DDTHH:mm`) para retornar somente serviços cujo prestador esteja disponível durante toda a duração do serviço, sem bloqueio ou atendimento conflitante.
 
 ## Solicitações
 
@@ -195,7 +199,7 @@ Base: `/api/admin`
 
 | Método | Rota | Perfil | Descrição |
 | --- | --- | --- | --- |
-| GET | `/overview` | Admin | Indicadores gerais. |
+| GET | `/overview` | Admin | Indicadores gerais e métricas operacionais. Aceita `startDate` e `endDate` (`AAAA-MM-DD`), inclusivas, para filtrar registros pela data de criação. |
 | GET | `/system-health` | Admin | Diagnóstico de API, banco, migrações, sessões, segurança, integrações e filas. |
 | GET | `/requests` | Admin | Solicitações da plataforma. |
 | GET | `/transactions` | Admin | Transações financeiras. |
@@ -209,6 +213,10 @@ Base: `/api/admin`
 | PATCH | `/providers/:id/verification` | Admin | Verifica/remove verificação de prestador. |
 | PATCH | `/providers/:id/service-fee` | Admin | Define ou remove a taxa percentual personalizada do prestador. |
 | PATCH | `/services/:id/service-fee` | Admin | Define ou remove a taxa percentual específica de um serviço. |
+
+As taxas por categoria são atualizadas por `PATCH /api/categories/:id`, enviando `serviceFeeRate` entre 0 e 100 ou `null` para remover a taxa específica da categoria.
+
+`GET /api/admin/overview` inclui `provider_response_rate`, `cancellation_rate` e `booking_conversion_rate` em `requests`, como percentuais sobre as solicitações do período. A resposta do prestador considera solicitações em `ACEITO`, `EM_ANDAMENTO` ou `CONCLUIDO`; cancelamento considera `CANCELADO`; conversão considera `CONCLUIDO`. Sem solicitações no intervalo, as taxas retornam `0`.
 
 ## Notificações e dispositivos
 
@@ -251,7 +259,11 @@ Base: `/api/workspace`
 | DELETE | `/addresses/:id` | Cliente | Remove um endereço. |
 | GET | `/availability` | Prestador | Lista a disponibilidade semanal. |
 | PUT | `/availability` | Prestador | Salva os horários da semana. |
+| GET | `/availability/blocks` | Prestador | Lista bloqueios pontuais ativos e futuros da agenda. |
+| POST | `/availability/blocks` | Prestador | Bloqueia um intervalo sem atendimento ativo ou bloqueio sobreposto. |
+| DELETE | `/availability/blocks/:id` | Prestador | Remove um bloqueio pontual próprio. |
 | GET | `/settings` | Admin | Consulta configurações operacionais. |
+| PATCH | `/settings/service-fee` | Admin | Atualiza a taxa padrão da plataforma (0% a 100%). |
 | PUT | `/settings` | Admin | Atualiza cadastros, suporte, SLA e aviso de manutenção. |
 
 ## Erros comuns

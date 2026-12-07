@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { MessageBanner, StatusBadge } from '../../components/DashboardPrimitives.jsx';
 import { formatCell } from '../../components/DataTable.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 export function SupportDashboard({ admin = false }) {
   const [tickets, setTickets] = useState([]);
@@ -95,19 +96,30 @@ export function SupportDashboard({ admin = false }) {
 
       <section className="section active-section">
         <div className="section-heading compact-heading"><div><h2>{admin ? 'Todos os chamados' : 'Meus chamados'}</h2><p>Selecione um chamado para acompanhar a conversa.</p></div></div>
-        <div className="ticket-list">
-          {tickets.map((ticket) => <button className={selectedTicket?.id === ticket.id ? 'ticket-card active' : 'ticket-card'} type="button" key={ticket.id} onClick={() => loadMessages(ticket)}><span>{ticket.category} - {ticket.priority}</span><strong>{ticket.subject}</strong><small>{admin ? `${ticket.user_name} - ${ticket.user_role}` : `${ticket.messages_count} mensagem(ns)`}</small><StatusBadge value={ticket.status} /></button>)}
-          {tickets.length === 0 && <div className="empty compact">Nenhum chamado encontrado.</div>}
-        </div>
+        <PaginatedList
+          items={tickets}
+          className="ticket-list"
+          label="Paginação dos chamados"
+          emptyContent={<div className="empty compact">Nenhum chamado encontrado.</div>}
+          renderItem={(ticket) => <button className={selectedTicket?.id === ticket.id ? 'ticket-card active' : 'ticket-card'} type="button" key={ticket.id} onClick={() => loadMessages(ticket)}><span>{ticket.category} - {ticket.priority}</span><strong>{ticket.subject}</strong><small>{admin ? `${ticket.user_name} - ${ticket.user_role}` : `${ticket.messages_count} mensagem(ns)`}</small><StatusBadge value={ticket.status} /></button>}
+        />
       </section>
 
       <section className="section active-section support-thread">
         <div className="section-heading compact-heading"><div><h2>{selectedTicket ? selectedTicket.subject : 'Conversa'}</h2><p>{selectedTicket ? 'Histórico do chamado selecionado.' : 'Selecione um chamado para ver mensagens.'}</p></div>{selectedTicket ? <StatusBadge value={selectedTicket.status} /> : null}</div>
-        <div className="support-messages">
-          {messages.map((item) => <article key={item.id}><div><strong>{item.sender_name}</strong><small>{item.sender_role} - {formatCell('created_at', item.created_at)}</small></div><p>{item.message}</p></article>)}
-          {selectedTicket && messages.length === 0 && <div className="empty compact">Nenhuma mensagem neste chamado.</div>}
-          {!selectedTicket && <div className="empty compact">A conversa aparece aqui.</div>}
-        </div>
+        <PaginatedList
+          items={messages}
+          className="support-messages"
+          label="Paginação das mensagens do chamado"
+          initialPage="last"
+          emptyContent={<div className="empty compact">{selectedTicket ? 'Nenhuma mensagem neste chamado.' : 'A conversa aparece aqui.'}</div>}
+          renderItem={(item) => (
+            <article key={item.id}>
+              <div><strong>{item.sender_name}</strong><small>{item.sender_role} - {formatCell('created_at', item.created_at)}</small></div>
+              <p>{item.message}</p>
+            </article>
+          )}
+        />
         {selectedTicket && selectedTicket.status !== 'FECHADO' ? <form className="support-reply" onSubmit={sendReply}>
           <textarea value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Escreva uma resposta" />
           <div className="action-strip"><button className="primary" type="submit">Enviar resposta</button>{admin && selectedTicket.status !== 'EM_ANALISE' ? <button type="button" onClick={() => updateStatus('EM_ANALISE')}>Em análise</button> : null}<button type="button" onClick={() => updateStatus('FECHADO')}>Fechar chamado</button></div>

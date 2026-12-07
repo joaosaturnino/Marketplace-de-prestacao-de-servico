@@ -5,7 +5,7 @@ export function buildMobileAlerts(data, role, now = Date.now()) {
   const services = data.services || [];
   const users = data.users || [];
   const withdrawals = data.withdrawals || [];
-  const billings = role === 'ADMIN' ? (data.planBilling || []) : (data.plans?.billings || []);
+  const billings = (data.requests || []).filter((item) => item.payment_method === 'BOLETO');
   const openStatuses = ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'];
   const overdueRequests = requests.filter((item) => item.scheduled_at && new Date(item.scheduled_at).getTime() < now && openStatuses.includes(item.status));
   const pendingPayments = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE');
@@ -32,7 +32,7 @@ export function buildMobileAlerts(data, role, now = Date.now()) {
   const pendingWithdrawals = withdrawals.filter((item) => ['SOLICITADO', 'PROCESSANDO'].includes(item.status));
   return [
     ['Operação', overdueRequests.length, 'Atendimentos atrasados', 'Solicitações abertas que passaram da data agendada.', 'operations'],
-    ['Boletos', overdueBillings.length, 'Boletos vencidos', 'Cobranças de planos precisam de regularização.', 'boletos'],
+    ['Boletos', overdueBillings.length, 'Boletos vencidos', 'Cobranças de serviços precisam de regularização.', 'boletos'],
     ['Usuários', missingProfiles.length, 'Perfis incompletos', 'Contas sem telefone, cidade ou estado.', 'users'],
     ['Saques', pendingWithdrawals.length, 'Saques em fila', 'Solicitações aguardando processamento.', 'withdrawals']
   ];

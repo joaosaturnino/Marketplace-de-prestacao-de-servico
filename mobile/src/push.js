@@ -17,10 +17,10 @@ export async function registerForPushNotifications() {
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'Atualizações do Pra Já',
+      name: 'Atualizações do É pra já',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#087f70'
+      lightColor: '#f8a900'
     });
   }
 

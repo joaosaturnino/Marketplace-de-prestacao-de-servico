@@ -4,14 +4,11 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   CheckCircle2,
-  Handshake,
   Menu,
-  Moon,
   Search,
   ShieldCheck,
   Sparkles,
   Star,
-  Sun,
   UserRoundPlus,
   UsersRound,
   WalletCards,
@@ -36,36 +33,23 @@ function getHashView() {
   return window.location.hash.replace(/^#\/?/, '');
 }
 
-export function ThemeToggle({ theme, onToggle }) {
-  const isDark = theme === 'dark';
-
-  return (
-    <button
-      className="theme-toggle"
-      type="button"
-      onClick={onToggle}
-      title={isDark ? 'Usar modo claro' : 'Usar modo escuro'}
-      aria-label={isDark ? 'Usar modo claro' : 'Usar modo escuro'}
-      aria-pressed={isDark}
-    >
-      {isDark ? <Sun size={18} /> : <Moon size={18} />}
-    </button>
-  );
-}
-
 export function BrandLockup({ role, userName, variant = 'sidebar' }) {
   const roleClass = role ? `role-${String(role).toLowerCase()}` : '';
+  const displayName = String(userName || '').trim();
+  const roleName = String(roles[role] || '').trim();
+  const showUserName = displayName && displayName.toLocaleLowerCase('pt-BR') !== roleName.toLocaleLowerCase('pt-BR');
 
   return (
-    <div className={`brand brand-${variant}`} aria-label="Pra Já, serviços certos, sem espera">
-      <span className="brand-mark" aria-hidden="true"><Handshake size={22} /></span>
+    <div className={`brand brand-${variant}`} aria-label="É pra já">
+      <span className="brand-mark" aria-hidden="true">
+        <img src="/brand-icon.png" alt="" />
+      </span>
       <div className="brand-copy">
-        <strong className="brand-name">Pra Já<span className="brand-dot">.</span></strong>
-        <span className="brand-tagline">serviços certos, sem espera</span>
+        <strong className="brand-name">É pra <span className="brand-name-accent">já</span></strong>
         {role && (
           <div className="brand-account">
             <strong className={`role-indicator brand-role ${roleClass}`}>{roles[role]}</strong>
-            {userName && <small className="brand-user">{userName}</small>}
+            {showUserName && <small className="brand-user">{displayName}</small>}
           </div>
         )}
       </div>
@@ -73,7 +57,18 @@ export function BrandLockup({ role, userName, variant = 'sidebar' }) {
   );
 }
 
-export function PublicHeader({ screen, theme, onToggleTheme, onHome, onSection, onAccess, onLegal }) {
+export const PLATFORM_FOOTER_DESCRIPTION = 'Serviços, agenda e financeiro em um só lugar.';
+
+export function PlatformFooterBottom({ className = '' }) {
+  return (
+    <div className={`platform-footer-bottom ${className}`.trim()}>
+      <small>É pra já © 2026. Todos os direitos reservados.</small>
+      <span><ShieldCheck size={14} /> Ambiente protegido e acesso por perfil</span>
+    </div>
+  );
+}
+
+export function PublicHeader({ screen, onHome, onSection, onAccess, onLegal }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -109,7 +104,6 @@ export function PublicHeader({ screen, theme, onToggleTheme, onHome, onSection, 
       </nav>
 
       <div className="landing-nav-actions">
-        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         <button type="button" className="primary public-login-button" onClick={() => run(() => onAccess('login'))}>Entrar</button>
         <button
           type="button"
@@ -140,12 +134,12 @@ export function PublicHeader({ screen, theme, onToggleTheme, onHome, onSection, 
 
 export function PublicFooter({ onHome, onSection, onAccess, onLegal }) {
   return (
-    <footer className="landing-footer public-footer">
+    <footer className="landing-footer public-footer site-footer">
       <div className="public-footer-brand">
         <button type="button" className="public-brand-button" onClick={onHome}><BrandLockup variant="footer" /></button>
-        <p>Serviços, agenda e financeiro conectados em uma experiência simples para clientes e prestadores.</p>
+        <p>{PLATFORM_FOOTER_DESCRIPTION}</p>
       </div>
-      <nav className="public-footer-column" aria-label="Conheça o Pra Já">
+      <nav className="public-footer-column" aria-label="Conheça o É pra já">
         <strong>Plataforma</strong>
         <button type="button" onClick={() => onSection('como-funciona')}>Como funciona</button>
         <button type="button" onClick={() => onSection('para-quem')}>Para quem é</button>
@@ -161,10 +155,7 @@ export function PublicFooter({ onHome, onSection, onAccess, onLegal }) {
         <button type="button" onClick={() => onLegal('terms')}>Termos de Uso</button>
         <button type="button" onClick={() => onLegal('privacy')}>Política de Privacidade</button>
       </nav>
-      <div className="public-footer-bottom">
-        <small>Pra Já © 2026. Todos os direitos reservados.</small>
-        <span><ShieldCheck size={14} /> Ambiente protegido e acesso por perfil</span>
-      </div>
+      <PlatformFooterBottom className="public-footer-bottom" />
     </footer>
   );
 }
@@ -201,7 +192,7 @@ export function LegalDocument({ type, onBack, onNavigate }) {
     <section className="legal-document">
       <header className="legal-hero">
         <button type="button" className="legal-back" onClick={onBack}><ArrowLeft size={17} /> Voltar</button>
-        <span className="form-kicker">Documentos legais do Pra Já</span>
+        <span className="form-kicker">Documentos legais do É pra já</span>
         <h1>{isTerms ? 'Termos de Uso' : 'Política de Privacidade'}</h1>
         <p>{isTerms
           ? 'Regras para utilizar a plataforma, contratar serviços e atuar como prestador.'
@@ -218,25 +209,25 @@ export function LegalDocument({ type, onBack, onNavigate }) {
         <article className="legal-content">
           {isTerms ? (
             <>
-              <p className="legal-lead">Estes Termos regulam o acesso e o uso do Pra Já por clientes, prestadores de serviços e administradores autorizados. Ao criar uma conta ou utilizar a plataforma, o usuário declara que leu e concorda com estas condições.</p>
+              <p className="legal-lead">Estes Termos regulam o acesso e o uso do É pra já por clientes, prestadores de serviços e administradores autorizados. Ao criar uma conta ou utilizar a plataforma, o usuário declara que leu e concorda com estas condições.</p>
 
-              <section id="legal-aceite"><h2>1. Aceite e abrangência</h2><p>O Pra Já disponibiliza recursos para localizar profissionais, publicar e acompanhar solicitações, organizar agendas, registrar avaliações e administrar informações financeiras relacionadas aos serviços. O uso da plataforma pressupõe capacidade civil e concordância com estes Termos e com a Política de Privacidade.</p></section>
+              <section id="legal-aceite"><h2>1. Aceite e abrangência</h2><p>O É pra já disponibiliza recursos para localizar profissionais, publicar e acompanhar solicitações, organizar agendas, registrar avaliações e administrar informações financeiras relacionadas aos serviços. O uso da plataforma pressupõe capacidade civil e concordância com estes Termos e com a Política de Privacidade.</p></section>
               <section id="legal-conta"><h2>2. Cadastro e conta</h2><p>O usuário deve fornecer informações verdadeiras, completas e atualizadas. As credenciais são pessoais e não podem ser compartilhadas. O titular da conta é responsável pelas atividades realizadas em seu acesso e deve comunicar imediatamente qualquer suspeita de uso indevido.</p><p>Perfis podem passar por validações de identidade, documentos, contato ou atividade profissional. A aprovação de um cadastro não representa garantia permanente de qualidade, regularidade ou disponibilidade do usuário.</p></section>
-              <section id="legal-funcionamento"><h2>3. Funcionamento da plataforma</h2><p>O Pra Já funciona como ambiente de apoio à conexão e à gestão entre clientes e prestadores. Salvo quando indicado expressamente, a execução do serviço é de responsabilidade do prestador contratado, e a decisão de contratação pertence ao cliente.</p><p>Disponibilidade, preço, prazo, escopo, materiais, endereço e demais condições devem ser confirmados antes da execução. Registros feitos na plataforma podem ser utilizados para apoiar atendimento, auditoria e resolução de divergências.</p></section>
+              <section id="legal-funcionamento"><h2>3. Funcionamento da plataforma</h2><p>O É pra já funciona como ambiente de apoio à conexão e à gestão entre clientes e prestadores. Salvo quando indicado expressamente, a execução do serviço é de responsabilidade do prestador contratado, e a decisão de contratação pertence ao cliente.</p><p>Disponibilidade, preço, prazo, escopo, materiais, endereço e demais condições devem ser confirmados antes da execução. Registros feitos na plataforma podem ser utilizados para apoiar atendimento, auditoria e resolução de divergências.</p></section>
               <section id="legal-responsabilidades"><h2>4. Responsabilidades dos usuários</h2><p><strong>Clientes</strong> devem descrever a necessidade com clareza, fornecer condições adequadas para o atendimento, respeitar horários e efetuar os pagamentos acordados.</p><p><strong>Prestadores</strong> devem manter dados profissionais corretos, informar preços e condições, cumprir normas aplicáveis, atuar com segurança e executar apenas atividades para as quais possuam capacidade técnica ou autorização necessária.</p></section>
               <section id="legal-pagamentos"><h2>5. Planos, taxas e pagamentos</h2><p>Planos, mensalidades, taxas administrativas, multas por vencimento, datas de cobrança e condições de repasse serão apresentados antes da confirmação. O usuário é responsável por conferir os dados da cobrança e manter meios de pagamento e informações cadastrais atualizados.</p><p>Atrasos podem gerar multa, juros, restrição temporária de funcionalidades ou outras medidas previamente informadas. Processamentos financeiros podem depender de instituições de pagamento parceiras e de seus próprios prazos e verificações.</p></section>
-              <section id="legal-conduta"><h2>6. Condutas proibidas</h2><p>Não é permitido utilizar o Pra Já para fraude, assédio, discriminação, atividades ilegais, falsidade documental, manipulação de avaliações, invasão de contas, coleta indevida de dados, envio de conteúdo malicioso ou tentativa de contornar taxas e mecanismos de segurança da plataforma.</p></section>
-              <section id="legal-avaliacoes"><h2>7. Avaliações, verificação e moderação</h2><p>Avaliações devem refletir experiências reais e ser redigidas com respeito. Conteúdos fraudulentos, ofensivos ou que exponham dados pessoais podem ser removidos. O Pra Já pode solicitar esclarecimentos, documentos ou evidências e aplicar medidas de moderação para proteger usuários e a integridade da operação.</p></section>
-              <section id="legal-limites"><h2>8. Disponibilidade e responsabilidades</h2><p>Buscamos manter o sistema disponível e seguro, mas podem ocorrer manutenções, indisponibilidades técnicas ou falhas de terceiros. O Pra Já não garante contratação, renda, volume de solicitações ou resultado específico. Cada usuário permanece responsável por suas decisões, obrigações legais, tributárias e profissionais.</p></section>
+              <section id="legal-conduta"><h2>6. Condutas proibidas</h2><p>Não é permitido utilizar o É pra já para fraude, assédio, discriminação, atividades ilegais, falsidade documental, manipulação de avaliações, invasão de contas, coleta indevida de dados, envio de conteúdo malicioso ou tentativa de contornar taxas e mecanismos de segurança da plataforma.</p></section>
+              <section id="legal-avaliacoes"><h2>7. Avaliações, verificação e moderação</h2><p>Avaliações devem refletir experiências reais e ser redigidas com respeito. Conteúdos fraudulentos, ofensivos ou que exponham dados pessoais podem ser removidos. O É pra já pode solicitar esclarecimentos, documentos ou evidências e aplicar medidas de moderação para proteger usuários e a integridade da operação.</p></section>
+              <section id="legal-limites"><h2>8. Disponibilidade e responsabilidades</h2><p>Buscamos manter o sistema disponível e seguro, mas podem ocorrer manutenções, indisponibilidades técnicas ou falhas de terceiros. O É pra já não garante contratação, renda, volume de solicitações ou resultado específico. Cada usuário permanece responsável por suas decisões, obrigações legais, tributárias e profissionais.</p></section>
               <section id="legal-encerramento"><h2>9. Suspensão e encerramento</h2><p>Contas podem ser limitadas ou suspensas em caso de risco à segurança, fraude, inadimplência, violação destes Termos ou determinação legal. Sempre que possível, o usuário será informado e poderá apresentar esclarecimentos pelos canais de suporte. O próprio usuário pode solicitar o encerramento da conta, observadas obrigações pendentes e prazos legais de retenção.</p></section>
               <section id="legal-alteracoes"><h2>10. Alterações, legislação e contato</h2><p>Estes Termos podem ser atualizados para refletir mudanças no serviço ou na legislação. Alterações relevantes serão comunicadas pela plataforma. Aplica-se a legislação brasileira, especialmente o Código Civil, o Código de Defesa do Consumidor quando cabível e a Lei Geral de Proteção de Dados.</p><p>Dúvidas podem ser encaminhadas pelo canal de suporte disponível no sistema.</p></section>
             </>
           ) : (
             <>
-              <p className="legal-lead">Esta Política explica o tratamento de dados pessoais realizado pelo Pra Já, em conformidade com a Lei Geral de Proteção de Dados Pessoais, a LGPD. Ela se aplica aos visitantes, clientes, prestadores e usuários administrativos da plataforma.</p>
+              <p className="legal-lead">Esta Política explica o tratamento de dados pessoais realizado pelo É pra já, em conformidade com a Lei Geral de Proteção de Dados Pessoais, a LGPD. Ela se aplica aos visitantes, clientes, prestadores e usuários administrativos da plataforma.</p>
 
-              <section id="legal-escopo"><h2>1. Escopo e controlador</h2><p>O Pra Já é responsável pelas decisões sobre o tratamento dos dados necessários à operação da plataforma. Em integrações financeiras ou serviços externos, outros fornecedores também podem atuar como controladores ou operadores, conforme suas responsabilidades.</p></section>
-              <section id="legal-dados"><h2>2. Dados pessoais tratados</h2><p>Podemos tratar dados cadastrais e de contato, como nome, email, telefone, cidade e endereço; dados profissionais e documentos de verificação; informações sobre solicitações, agenda, mensagens, avaliações e suporte; registros de planos, cobranças, taxas e repasses; além de dados técnicos, como endereço IP, dispositivo, data, horário e eventos de segurança.</p><p>Dados financeiros completos, quando processados por instituição parceira, não precisam ser armazenados diretamente pelo Pra Já.</p></section>
+              <section id="legal-escopo"><h2>1. Escopo e controlador</h2><p>O É pra já é responsável pelas decisões sobre o tratamento dos dados necessários à operação da plataforma. Em integrações financeiras ou serviços externos, outros fornecedores também podem atuar como controladores ou operadores, conforme suas responsabilidades.</p></section>
+              <section id="legal-dados"><h2>2. Dados pessoais tratados</h2><p>Podemos tratar dados cadastrais e de contato, como nome, email, telefone, cidade e endereço; dados profissionais e documentos de verificação; informações sobre solicitações, agenda, mensagens, avaliações e suporte; registros de planos, cobranças, taxas e repasses; além de dados técnicos, como endereço IP, dispositivo, data, horário e eventos de segurança.</p><p>Dados financeiros completos, quando processados por instituição parceira, não precisam ser armazenados diretamente pelo É pra já.</p></section>
               <section id="legal-finalidades"><h2>3. Como utilizamos os dados</h2><p>Utilizamos os dados para criar e proteger contas, conectar clientes e prestadores, viabilizar solicitações e atendimentos, organizar agenda e financeiro, processar verificações, prestar suporte, prevenir fraude, cumprir obrigações legais, gerar registros de auditoria e aprimorar a experiência do sistema.</p></section>
               <section id="legal-bases"><h2>4. Bases legais</h2><p>O tratamento pode se apoiar na execução de contrato e de procedimentos preliminares, no cumprimento de obrigação legal ou regulatória, no exercício regular de direitos, na proteção da vida e da segurança, no legítimo interesse avaliado de forma responsável e, quando necessário, no consentimento do titular.</p></section>
               <section id="legal-compartilhamento"><h2>5. Compartilhamento de dados</h2><p>Dados podem ser compartilhados, no limite necessário, entre cliente e prestador após uma solicitação; com fornecedores de hospedagem, comunicação, análise, segurança, verificação e pagamentos; com autoridades públicas quando houver obrigação; ou em operações societárias, preservadas as garantias previstas em lei.</p><p>Não comercializamos dados pessoais.</p></section>
@@ -260,7 +251,7 @@ export function LegalDocument({ type, onBack, onNavigate }) {
   );
 }
 
-export function LoginScreen({ onLogin, theme, onToggleTheme }) {
+export function LoginScreen({ onLogin }) {
   const resetTokenFromUrl = new URLSearchParams(window.location.search).get('reset') || '';
   const initialLegalType = getHashView() === 'politica-de-privacidade' ? 'privacy' : 'terms';
   const [screen, setScreen] = useState(() => resetTokenFromUrl ? 'auth' : ['termos-de-uso', 'politica-de-privacidade'].includes(getHashView()) ? 'legal' : 'landing');
@@ -275,6 +266,7 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
     email: '',
     password: '',
     twoFactorCode: '',
+    acceptedLegalTerms: false,
     resetToken: resetTokenFromUrl,
     newPassword: '',
     phone: '',
@@ -295,14 +287,14 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
       window.history.replaceState(null, '', `${safeUrl.pathname}${safeUrl.search}${safeUrl.hash}`);
     }
     if (screen === 'legal') {
-      document.title = `${legalType === 'terms' ? 'Termos de Uso' : 'Política de Privacidade'} | Pra Já`;
+      document.title = `${legalType === 'terms' ? 'Termos de Uso' : 'Política de Privacidade'} | É pra já`;
       return;
     }
     if (screen === 'auth') {
-      document.title = `${mode === 'login' ? 'Entrar' : 'Criar conta'} | Pra Já`;
+      document.title = `${mode === 'login' ? 'Entrar' : 'Criar conta'} | É pra já`;
       return;
     }
-    document.title = 'Pra Já';
+    document.title = 'É pra já';
   }, [legalType, mode, screen]);
 
   function update(field, value) {
@@ -313,6 +305,10 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
     event.preventDefault();
     if (resetMode) {
       await resetPassword();
+      return;
+    }
+    if (mode === 'register' && !form.acceptedLegalTerms) {
+      setError('Para criar sua conta, aceite os Termos de Uso e a Política de Privacidade.');
       return;
     }
     setError('');
@@ -435,8 +431,6 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
       <a className="skip-link" href="#public-content">Pular para o conteúdo</a>
       <PublicHeader
         screen={screen}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
         onHome={() => showLanding()}
         onSection={showLanding}
         onAccess={showAccess}
@@ -448,7 +442,7 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
         <div className="landing-hero-overlay" />
         <div className="landing-hero-content">
           <span className="landing-kicker"><Sparkles size={16} /> Serviços sem complicação</span>
-          <h1>Pra Já</h1>
+          <h1>É pra já</h1>
           <p className="landing-headline">Serviços certos, sem espera.</p>
           <p className="landing-lead">Encontre profissionais, organize atendimentos e acompanhe pagamentos em uma plataforma feita para clientes, prestadores e gestores.</p>
           <div className="landing-hero-actions">
@@ -524,7 +518,7 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
         <div className="landing-auth-copy" style={{ backgroundImage: `url(${mode === 'login' ? authTeam : landingHero})` }}>
           <div className="auth-copy-content">
             <button type="button" className="auth-back" onClick={() => setScreen('landing')}><ArrowLeft size={17} /> Voltar para o início</button>
-            <span className="form-kicker">{mode === 'login' ? 'Seu espaço de trabalho' : 'Faça parte do Pra Já'}</span>
+            <span className="form-kicker">{mode === 'login' ? 'Seu espaço de trabalho' : 'Faça parte do É pra já'}</span>
             <h2>{mode === 'login' ? 'Tudo pronto para você continuar.' : 'Mais organização desde o primeiro serviço.'}</h2>
             <p>{mode === 'login'
               ? 'Entre para retomar seus atendimentos, compromissos e movimentações exatamente de onde parou.'
@@ -535,7 +529,7 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
                 return <span key={item.title}><Icon size={19} /><strong>{item.title}</strong><small>{item.text}</small></span>;
               })}
             </div>
-            <small className="auth-support-note">Pra Já conecta pessoas, serviços e gestão em uma experiência simples e segura.</small>
+            <small className="auth-support-note">É pra já conecta pessoas, serviços e gestão em uma experiência simples e segura.</small>
           </div>
         </div>
 
@@ -557,7 +551,7 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
 
           {mode === 'register' && (
             <>
-              <div className="auth-section-label"><span>1</span><strong>Escolha como deseja usar o Pra Já</strong></div>
+              <div className="auth-section-label"><span>1</span><strong>Escolha como deseja usar o É pra já</strong></div>
               <div className="auth-role-options" role="group" aria-label="Tipo de cadastro">
                 <button type="button" className={role === 'CLIENTE' ? 'active' : ''} onClick={() => setRole('CLIENTE')}>
                   <UsersRound size={20} /><strong>Cliente</strong><small>Quero encontrar e contratar serviços.</small>
@@ -593,6 +587,25 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
             </>
           )}
 
+          {mode === 'register' && (
+            <div className="auth-legal-consent">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={form.acceptedLegalTerms}
+                  onChange={(event) => update('acceptedLegalTerms', event.target.checked)}
+                  required
+                />
+                <span>Li e aceito os Termos de Uso e a Política de Privacidade.</span>
+              </label>
+              <div>
+                <button type="button" onClick={() => showLegal('terms')}>Ler Termos de Uso</button>
+                <span> · </span>
+                <button type="button" onClick={() => showLegal('privacy')}>Ler Política de Privacidade</button>
+              </div>
+            </div>
+          )}
+
           {mode === 'login' && !resetMode && (
             <details className="password-reset-box">
               <summary>Esqueci minha senha</summary>
@@ -617,7 +630,7 @@ export function LoginScreen({ onLogin, theme, onToggleTheme }) {
           )}
           <div className="auth-privacy">
             <ShieldCheck size={15} />
-            <span>Seus dados são protegidos conforme nossa <button type="button" onClick={() => showLegal('privacy')}>Política de Privacidade</button>. Ao continuar, você concorda com os <button type="button" onClick={() => showLegal('terms')}>Termos de Uso</button>.</span>
+            <span>Seus dados são tratados conforme nossa <button type="button" onClick={() => showLegal('privacy')}>Política de Privacidade</button>.</span>
           </div>
         </form>
       </section>

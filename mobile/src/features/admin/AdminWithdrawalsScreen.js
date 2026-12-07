@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import { Badge, Button, Card, Empty, Info, Metric, Title } from '../../components/ui';
+import { Alert, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
+import { Badge, Button, Card, Chip, Empty, Info, Metric, Title } from '../../components/ui';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl = (value) => money.format(Number(value || 0));
@@ -18,9 +19,19 @@ function statusLabel(value) {
 export function AdminWithdrawalsScreen({ data, styles: s, signed, notice, loadData }) {
   const rows = data.withdrawals || [];
   const [processingId, setProcessingId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('TODOS');
+  const [search, setSearch] = useState('');
   const processing = rows.filter((item) => ['SOLICITADO', 'PROCESSANDO'].includes(item.status)).reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const paid = rows.filter((item) => item.status === 'PAGO').reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const paidCount = rows.filter((item) => item.status === 'PAGO').length;
   const refused = rows.filter((item) => item.status === 'RECUSADO').length;
+  const pendingCount = rows.filter((item) => item.status === 'SOLICITADO').length;
+  const inProgressCount = rows.filter((item) => item.status === 'PROCESSANDO').length;
+  const visibleRows = rows.filter((item) => {
+    const matchesStatus = statusFilter === 'TODOS' || item.status === statusFilter;
+    const searchable = `${item.provider_name || ''} ${item.provider_email || ''} ${item.pix_key || ''} ${item.bank_name || ''}`.toLocaleLowerCase('pt-BR');
+    return matchesStatus && searchable.includes(search.trim().toLocaleLowerCase('pt-BR'));
+  });
 
   const updateStatus = async (item, status) => {
     setProcessingId(item.id);
@@ -52,20 +63,38 @@ export function AdminWithdrawalsScreen({ data, styles: s, signed, notice, loadDa
     <View style={s.stack}>
       <Title title="Saques" subtitle="Análise e processamento dos repasses solicitados." />
       <View style={s.metricGrid}>
-        <Metric label="Em processamento" value={brl(processing)} tone={processing ? 'warning' : 'success'} />
+        <Metric label="Aguardando análise" value={String(pendingCount)} tone={pendingCount ? 'warning' : 'success'} />
+        <Metric label="Valor em aberto" value={brl(processing)} tone={processing ? 'warning' : 'success'} />
         <Metric label="Pagos" value={brl(paid)} tone="success" />
         <Metric label="Recusados" value={String(refused)} />
       </View>
-      {rows.length ? rows.map((item) => {
-        const closed = ['PAGO', 'RECUSADO'].includes(item.status);
+      <Card>
+        <Text style={s.cardTitle}>Localizar solicitação</Text>
+        <Field label="Prestador, e-mail, PIX ou banco" value={search} onChangeText={setSearch} placeholder="Digite para buscar" />
+        <View style={s.chips}>
+          {[
+            ['TODOS', `Todos (${rows.length})`],
+            ['SOLICITADO', `Novos (${pendingCount})`],
+            ['PROCESSANDO', `Em análise (${inProgressCount})`],
+            ['PAGO', `Pagos (${paidCount})`],
+            ['RECUSADO', `Recusados (${refused})`]
+          ].map(([value, label]) => (
+            <Chip key={value} active={statusFilter === value} onPress={() => setStatusFilter(value)}>{label}</Chip>
+          ))}
+        </View>
+      </Card>
+      {visibleRows.length ? visibleRows.map((item) => {
         const busy = processingId === item.id;
         return (
-          <Card key={item.id}>
+          <Card key={item.id} style={s.withdrawalCard}>
             <View style={s.cardHead}>
-              <View style={s.fill}><Text style={s.cardTitle}>{item.provider_name}</Text><Text style={s.muted}>{item.provider_email || 'E-mail não informado'}</Text></View>
+              <View style={s.fill}>
+                <Text style={s.cardTitle}>{item.provider_name || 'Prestador'}</Text>
+                <Text style={s.muted}>{item.provider_email || 'E-mail não informado'}</Text>
+              </View>
               <Badge tone={item.status === 'PAGO' ? 'success' : item.status === 'RECUSADO' ? 'danger' : 'warning'}>{statusLabel(item.status)}</Badge>
             </View>
-            <Info label="Valor" value={brl(item.amount)} />
+            <Text style={s.withdrawalAmount}>{brl(item.amount)}</Text>
             <Info label="Método" value={item.method === 'CONTA_BANCARIA' ? 'Conta bancária' : item.method || 'Não informado'} />
             <Info label="Solicitado" value={when(item.created_at)} />
             {item.method === 'PIX' ? <Info label="Chave PIX" value={item.pix_key || 'Não informada'} /> : (
@@ -77,13 +106,17 @@ export function AdminWithdrawalsScreen({ data, styles: s, signed, notice, loadDa
             <Info label="Titular" value={item.holder_name || 'Não informado'} />
             <Info label="Documento" value={item.document || 'Não informado'} />
             <View style={s.actions}>
-              <Button variant="soft" disabled={closed || busy || item.status === 'PROCESSANDO'} onPress={() => askToUpdateStatus(item, 'PROCESSANDO')}>Processar</Button>
-              <Button variant="primary" disabled={closed || busy} onPress={() => askToUpdateStatus(item, 'PAGO')}>Marcar pago</Button>
-              <Button variant="danger" disabled={closed || busy} onPress={() => askToUpdateStatus(item, 'RECUSADO')}>Recusar</Button>
+              {item.status === 'SOLICITADO' ? <Button variant="soft" disabled={busy} onPress={() => askToUpdateStatus(item, 'PROCESSANDO')}>Iniciar análise</Button> : null}
+              {['SOLICITADO', 'PROCESSANDO'].includes(item.status) ? (
+                <>
+                  <Button variant="primary" disabled={busy} onPress={() => askToUpdateStatus(item, 'PAGO')}>Marcar como pago</Button>
+                  <Button variant="danger" disabled={busy} onPress={() => askToUpdateStatus(item, 'RECUSADO')}>Recusar</Button>
+                </>
+              ) : <Text style={s.small}>Solicitação finalizada</Text>}
             </View>
           </Card>
         );
-      }) : <Empty text="Nenhum saque solicitado." />}
+      }) : <Empty text={rows.length ? 'Nenhuma solicitação encontrada para esse filtro.' : 'Nenhum saque solicitado.'} />}
     </View>
   );
 }

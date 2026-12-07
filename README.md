@@ -1,4 +1,4 @@
-# Pra Já
+# É pra já
 
 Marketplace de contratação e gestão de serviços com versão web, app mobile e API própria. O sistema atende três perfis: cliente, prestador e administrador.
 
@@ -37,6 +37,8 @@ A API roda em:
 http://localhost:3333/api
 ```
 
+Na web, alterações concluídas na API também são sinalizadas por Server-Sent Events. Os eventos são locais ao processo da API; a atualização periódica permanece como contingência e mantém consistência entre instâncias. No mobile, a sincronização continua periódica e ao retornar ao aplicativo.
+
 O app mobile pode ser iniciado com:
 
 ```bash
@@ -69,7 +71,16 @@ Antes de publicar uma alteração, execute:
 npm run verify
 ```
 
-Esse comando roda os testes da API e da web, gera o build web e exporta o bundle Android. O mesmo fluxo é executado automaticamente pelo GitHub Actions em pushes e pull requests.
+Esse comando roda os testes da API, web e navegador, gera o build web e exporta o bundle Android. O mesmo fluxo é executado automaticamente pelo GitHub Actions em pushes e pull requests.
+
+Para executar o teste ponta a ponta da busca e contratação web, instale o Chromium do Playwright uma vez e rode:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+O teste usa uma API simulada e não precisa de credenciais ou banco de dados.
 
 ## Observações
 

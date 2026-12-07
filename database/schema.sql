@@ -165,6 +165,17 @@ CREATE TABLE IF NOT EXISTS provider_availability (
   FOREIGN KEY (provider_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS provider_availability_blocks (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  provider_id INT NOT NULL,
+  starts_at DATETIME NOT NULL,
+  ends_at DATETIME NOT NULL,
+  reason VARCHAR(160),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_provider_availability_blocks_range (provider_id, starts_at, ends_at),
+  FOREIGN KEY (provider_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS provider_portfolio (
   id INT AUTO_INCREMENT PRIMARY KEY,
   provider_id INT NOT NULL,
@@ -221,7 +232,8 @@ CREATE TABLE IF NOT EXISTS provider_balances (
 CREATE TABLE IF NOT EXISTS service_categories (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(90) NOT NULL UNIQUE,
-  description VARCHAR(255)
+  description VARCHAR(255),
+  service_fee_rate DECIMAL(5,2) NULL
 );
 
 CREATE TABLE IF NOT EXISTS services (

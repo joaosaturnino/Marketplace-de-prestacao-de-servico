@@ -1,21 +1,94 @@
-import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { Badge, Button, Card, Chip, Empty, Field, Info, Title } from '../../components/ui';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
+import { Badge, Button, Card, Chip, Empty, Field, Info, Metric, Title } from '../../components/ui';
 import { brl, labelStatus, payLabel, valueOr, when } from '../../formatters.mjs';
+import { parseWithdrawalAmount } from '../../payout-validation.mjs';
 
-export function ClientServicesScreen({ data, search, setSearch, category, setCategory, maxPrice, setMaxPrice, verifiedOnly, setVerifiedOnly, favoritesOnly, setFavoritesOnly, favoriteIds, setFavoriteIds, onSelect, styles: s }) {
+export function ClientServicesScreen({ data, search, setSearch, category, setCategory, maxPrice, setMaxPrice, city, setCity, minimumRating, setMinimumRating, serviceSort, setServiceSort, verifiedOnly, setVerifiedOnly, favoritesOnly, setFavoritesOnly, favoriteIds, setFavoriteIds, onSelect, styles: s }) {
     const services = data.services || [];
     const categories = data.categories || [];
+    const [visibleCount, setVisibleCount] = useState(12);
     const filtered = services.filter((item) => {
-      const haystack = `${item.title} ${item.description} ${item.provider_name} ${item.category_name}`.toLowerCase();
+      const haystack = `${item.title} ${item.description} ${item.provider_name} ${item.category_name}`.toLocaleLowerCase('pt-BR');
       const favoriteMatch = !favoritesOnly || favoriteIds.includes(item.id);
       const priceMatch = !maxPrice || Number(item.price || 0) <= Number(maxPrice || 0);
       const verifiedMatch = !verifiedOnly || Boolean(item.is_verified);
-      return haystack.includes(search.toLowerCase()) && (!category || item.category_name === category) && favoriteMatch && priceMatch && verifiedMatch;
+      const cityMatch = !city.trim() || `${item.city || ''} ${item.state || ''}`.toLocaleLowerCase('pt-BR').includes(city.trim().toLocaleLowerCase('pt-BR'));
+      const ratingMatch = !minimumRating || Number(item.rating || 0) >= Number(minimumRating);
+      return haystack.includes(search.toLocaleLowerCase('pt-BR')) && (!category || item.category_name === category) && favoriteMatch && priceMatch && verifiedMatch && cityMatch && ratingMatch;
     });
-    const sorted = [...filtered].sort((a, b) => Number(b.is_verified || 0) - Number(a.is_verified || 0) || Number(b.rating || 0) - Number(a.rating || 0));
+    const sorted = [...filtered].sort((a, b) => {
+      if (serviceSort === 'PRECO') return Number(a.price || 0) - Number(b.price || 0);
+      if (serviceSort === 'AVALIACAO') return Number(b.rating || 0) - Number(a.rating || 0);
+      return Number(b.is_verified || 0) - Number(a.is_verified || 0) || Number(b.rating || 0) - Number(a.rating || 0);
+    });
+    const visibleServices = sorted.slice(0, visibleCount);
+    const hasFilters = Boolean(search || category || maxPrice || city || minimumRating || verifiedOnly || favoritesOnly);
+    useEffect(() => setVisibleCount(12), [search, category, maxPrice, city, minimumRating, verifiedOnly, favoritesOnly, serviceSort]);
     const toggleFavorite = (id) => setFavoriteIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-    return <View style={s.stack}><Title title="Buscar serviços" subtitle="Filtros rápidos, favoritos e profissionais verificados." /><Field label="Pesquisar" value={search} onChangeText={setSearch} placeholder="Limpeza, elétrica, pintura..." /><View style={s.twoCols}><Field label="Preço máximo" value={maxPrice} onChangeText={setMaxPrice} keyboardType="decimal-pad" /><View style={s.field}><Text style={s.label}>Preferências</Text><View style={s.chips}><Chip active={verifiedOnly} onPress={() => setVerifiedOnly(!verifiedOnly)}>Verificados</Chip><Chip active={favoritesOnly} onPress={() => setFavoritesOnly(!favoritesOnly)}>Favoritos</Chip></View></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}><Chip active={!category} onPress={() => setCategory('')}>Todas</Chip>{categories.map((item) => <Chip key={item.id} active={category === item.name} onPress={() => setCategory(item.name)}>{item.name}</Chip>)}</ScrollView>{sorted.length ? sorted.map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.provider_name} - {item.category_name}</Text></View><Badge tone="primary">{brl(item.price)}</Badge></View><Text style={s.body}>{item.description}</Text><View style={s.chips}>{item.is_verified ? <Badge tone="success">Verificado</Badge> : null}{Number(item.rating || 0) > 0 ? <Badge>{`${Number(item.rating).toFixed(1)}/5`}</Badge> : null}</View><Info label="Local" value={`${valueOr(item.city)} / ${valueOr(item.state)}`} /><Info label="Duração" value={`${item.duration_minutes || 60} min`} /><View style={s.actions}><Button variant="soft" onPress={() => toggleFavorite(item.id)}>{favoriteIds.includes(item.id) ? 'Remover favorito' : 'Favoritar'}</Button><Button variant="primary" onPress={() => onSelect(item)}>Solicitar</Button></View></Card>) : <Empty text="Nenhum serviço encontrado." />}</View>;
+    return (
+      <View style={s.stack}>
+        <Title title="Buscar serviços" subtitle="Compare preço, avaliações, localização e disponibilidade." />
+        <Field label="Pesquisar" value={search} onChangeText={setSearch} placeholder="Serviço, descrição ou prestador" />
+        <View style={s.twoCols}>
+          <Field label="Preço máximo" value={maxPrice} onChangeText={setMaxPrice} keyboardType="decimal-pad" placeholder="R$" />
+          <Field label="Cidade ou UF" value={city} onChangeText={setCity} placeholder="Ex.: São Paulo, SP" />
+        </View>
+        <View style={s.field}>
+          <Text style={s.label}>Nota mínima</Text>
+          <View style={s.chips}>
+            {[['', 'Qualquer'], ['3', '3+'], ['4', '4+'], ['4.5', '4,5+']].map(([value, label]) => (
+              <Chip key={value || 'any'} active={minimumRating === value} onPress={() => setMinimumRating(value)}>{label}</Chip>
+            ))}
+          </View>
+        </View>
+        <View style={s.chips}>
+          <Chip active={verifiedOnly} onPress={() => setVerifiedOnly(!verifiedOnly)}>Verificados</Chip>
+          <Chip active={favoritesOnly} onPress={() => setFavoritesOnly(!favoritesOnly)}>Favoritos</Chip>
+        </View>
+        <View style={s.field}>
+          <Text style={s.label}>Ordenar por</Text>
+          <View style={s.chips}>
+            {[['RELEVANCIA', 'Relevância'], ['PRECO', 'Menor preço'], ['AVALIACAO', 'Melhor avaliação']].map(([value, label]) => (
+              <Chip key={value} active={serviceSort === value} onPress={() => setServiceSort(value)}>{label}</Chip>
+            ))}
+          </View>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+          <Chip active={!category} onPress={() => setCategory('')}>Todas</Chip>
+          {categories.map((item) => <Chip key={item.id} active={category === item.name} onPress={() => setCategory(item.name)}>{item.name}</Chip>)}
+        </ScrollView>
+        <View style={s.rowBetween}>
+          <Text style={s.small}>{sorted.length} serviço(s) encontrado(s)</Text>
+          {hasFilters ? <Button variant="ghost" onPress={() => { setSearch(''); setCategory(''); setMaxPrice(''); setCity(''); setMinimumRating(''); setVerifiedOnly(false); setFavoritesOnly(false); }}>Limpar filtros</Button> : null}
+        </View>
+        {visibleServices.length ? visibleServices.map((item) => (
+          <Card key={item.id}>
+            <View style={s.cardHead}>
+              <View style={s.fill}>
+                <Text style={s.small}>{item.category_name}</Text>
+                <Text style={s.cardTitle}>{item.title}</Text>
+                <Text style={s.muted}>{item.provider_name}</Text>
+              </View>
+              <Badge tone="primary">{brl(item.price)}</Badge>
+            </View>
+            <Text style={s.body}>{item.description}</Text>
+            <View style={s.chips}>
+              {item.is_verified ? <Badge tone="success">Verificado</Badge> : null}
+              {Number(item.rating || 0) > 0 ? <Badge>{`${Number(item.rating).toFixed(1)}/5`}</Badge> : <Badge>Sem avaliações</Badge>}
+            </View>
+            <Info label="Local" value={`${valueOr(item.city)} / ${valueOr(item.state)}`} />
+            <Info label="Duração" value={`${item.duration_minutes || 60} min`} />
+            <View style={s.actions}>
+              <Button variant="soft" onPress={() => toggleFavorite(item.id)}>{favoriteIds.includes(item.id) ? 'Remover favorito' : 'Favoritar'}</Button>
+              <Button variant="primary" onPress={() => onSelect(item)}>Solicitar</Button>
+            </View>
+          </Card>
+        )) : <Empty text={services.length ? 'Nenhum serviço encontrado. Ajuste ou limpe os filtros.' : 'Não há serviços ativos no momento.'} />}
+        {sorted.length > visibleCount ? <Button variant="soft" onPress={() => setVisibleCount((current) => current + 12)}>Carregar mais serviços</Button> : null}
+      </View>
+    );
   }
 
 
@@ -29,19 +102,10 @@ export function PaymentsScreen({ data, styles: s }) {
     return <View style={s.stack}><Title title="Pagamentos" subtitle="PIX, boleto, cartão e dinheiro direto com o prestador." />{rows.map((item) => <Card key={item.id}><View style={s.cardHead}><Text style={s.cardTitle}>{item.service_title}</Text><Badge tone={item.payment_status === 'PAGO' ? 'success' : 'neutral'}>{labelStatus(item.payment_status)}</Badge></View><Info label="Forma" value={payLabel(item.payment_method)} /><Info label="Valor" value={brl(item.total_amount)} />{item.pix_qr_payload && item.payment_status !== 'PAGO' ? <View style={s.pixBox}><View style={s.qr}><Text style={s.qrText}>PIX</Text><Text style={s.qrText}>####</Text><Text style={s.qrText}>####</Text></View><Text style={s.small}>PIX copia e cola</Text><Text style={s.body}>{item.pix_qr_payload}</Text></View> : null}{item.boleto_digitable_line && item.payment_status !== 'PAGO' ? <View style={s.pixBox}><Text style={s.small}>Linha digitável do boleto</Text><Text style={s.body}>{item.boleto_digitable_line}</Text><Info label="Vencimento" value={when(item.boleto_due_date)} /></View> : null}</Card>)}{!rows.length ? <Empty text="Nenhum pagamento encontrado." /> : null}</View>;
   }
 
-export function PlansScreen({ data, user, onSubscribe, styles: s }) {
-    const info = data.plans || { plans: [], subscription: null, usage: {} };
-    const active = info.subscription?.id;
-    const used = user.role === 'CLIENTE' ? info.usage?.requests_count : info.usage?.services_count;
-    const billings = info.billings || [];
-    return <View style={s.stack}><Title title="Planos" subtitle="Inclui plano gratuito e planos pagos para cliente ou prestador." />{info.subscription ? <Card><Text style={s.cardTitle}>Atual: {info.subscription.name}</Text><Text style={s.body}>{info.subscription.description}</Text><Text style={s.small}>Uso atual: {Number(used || 0)}</Text></Card> : null}{(info.plans || []).map((item) => <Card key={item.id}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.muted}>{item.description}</Text></View><Badge tone={Number(item.monthly_price || 0) === 0 ? 'success' : 'primary'}>{Number(item.monthly_price || 0) === 0 ? 'Grátis' : brl(item.monthly_price)}</Badge></View><Info label="Comissão" value={`${Number(item.commission_rate || 0).toFixed(1)}%`} />{item.max_services !== null ? <Info label="Limite serviços" value={String(item.max_services)} /> : null}{item.max_requests_per_month !== null ? <Info label="Solicitações/mês" value={String(item.max_requests_per_month)} /> : null}<Button variant={active === item.id ? 'soft' : 'primary'} disabled={active === item.id} onPress={() => onSubscribe(item.id)}>{active === item.id ? 'Plano ativo' : 'Assinar'}</Button></Card>)}</View>;
-  }
-
 export function BoletosScreen({ data, user, onConfirmPayment, enableDemoPayments = false, styles: s }) {
     const serviceRows = (data.requests || []).filter((item) => item.payment_method === 'BOLETO' && item.boleto_digitable_line);
-    const planRows = user.role === 'ADMIN' ? (data.planBilling || []) : (data.plans?.billings || []);
-    const total = [...serviceRows, ...planRows].reduce((sum, item) => sum + Number(item.amount || item.total_amount || 0), 0);
-    return <View style={s.stack}><Title title="Boletos" subtitle="Todas as cobranças de serviços e planos em um só lugar." /><Card><Text style={s.cardTitle}>Resumo</Text><Info label="Total" value={brl(total)} /><Info label="Pendentes" value={String([...serviceRows, ...planRows].filter((item) => (item.payment_status || item.status) === 'PENDENTE').length)} /></Card>{serviceRows.length ? <Text style={s.sectionTitle}>Boletos de serviços</Text> : null}{serviceRows.map((item) => <Card key={`service-${item.id}`}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>Boleto do serviço</Text></View><Badge>{labelStatus(item.payment_status)}</Badge></View><Info label="Valor" value={brl(item.total_amount)} /><Info label="Vencimento" value={valueOr(item.boleto_due_date)} /><Text style={s.small}>Linha digitável: {valueOr(item.boleto_digitable_line)}</Text>{enableDemoPayments && item.payment_provider === 'DEMO' && item.payment_status !== 'PAGO' && user.role === 'CLIENTE' ? <Button variant="primary" onPress={() => onConfirmPayment(item.id)}>Confirmar boleto de demonstração</Button> : null}</Card>)}{planRows.length ? <Text style={s.sectionTitle}>Boletos de planos</Text> : null}{planRows.map((item) => <Card key={`plan-${item.id}`}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.plan_name}</Text><Text style={s.muted}>{user.role === 'ADMIN' ? item.user_name : 'Assinatura do plano'}</Text></View><Badge>{labelStatus(item.status)}</Badge></View><Info label="Valor" value={brl(item.amount)} /><Info label="Vencimento" value={valueOr(item.due_date)} /><Text style={s.small}>Linha digitável: {valueOr(item.digitable_line)}</Text><Text style={s.small}>Código de barras: {valueOr(item.boleto_code)}</Text></Card>)}{!serviceRows.length && !planRows.length ? <Empty text="Nenhum boleto encontrado." /> : null}</View>;
+    const total = serviceRows.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
+    return <View style={s.stack}><Title title="Boletos" subtitle="Cobranças emitidas para serviços contratados." /><Card><Text style={s.cardTitle}>Resumo</Text><Info label="Total" value={brl(total)} /><Info label="Pendentes" value={String(serviceRows.filter((item) => item.payment_status === 'PENDENTE').length)} /></Card>{serviceRows.length ? <Text style={s.sectionTitle}>Boletos de serviços</Text> : null}{serviceRows.map((item) => <Card key={`service-${item.id}`}><View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>{item.service_title}</Text><Text style={s.muted}>Boleto do serviço</Text></View><Badge>{labelStatus(item.payment_status)}</Badge></View><Info label="Valor" value={brl(item.total_amount)} /><Info label="Vencimento" value={valueOr(item.boleto_due_date)} /><Text style={s.small}>Linha digitável: {valueOr(item.boleto_digitable_line)}</Text>{enableDemoPayments && item.payment_provider === 'DEMO' && item.payment_status !== 'PAGO' && user.role === 'CLIENTE' ? <Button variant="primary" onPress={() => onConfirmPayment(item.id)}>Confirmar boleto de demonstração</Button> : null}</Card>)}{!serviceRows.length ? <Empty text="Nenhum boleto de serviço encontrado." /> : null}</View>;
   }
 
 export function ProviderServicesScreen({ data, serviceForm, setServiceForm, onSave, onToggle, styles: s }) {
@@ -53,9 +117,136 @@ export function ProviderServicesScreen({ data, serviceForm, setServiceForm, onSa
 
 
 export function PayoutsScreen({ data, payout, setPayout, withdrawAmount, setWithdrawAmount, onSave, onWithdraw, styles: s }) {
+    const account = data.payouts?.account;
+    const balance = data.payouts?.balance || {};
     const rows = data.payouts?.withdrawals || [];
+    const available = Number(balance.available_amount || 0);
+    const pendingFees = Number(balance.pending_fee_amount || 0);
+    const amount = parseWithdrawalAmount(withdrawAmount);
+    const [historyFilter, setHistoryFilter] = useState('TODOS');
+    const [saving, setSaving] = useState(false);
+    const [withdrawing, setWithdrawing] = useState(false);
+    const savedAccountMatchesDraft = Boolean(account)
+      && payout.payoutMethod === account.payout_method
+      && String(payout.pixKey || '') === String(account.pix_key || '')
+      && String(payout.bankName || '') === String(account.bank_name || '')
+      && String(payout.agency || '') === String(account.agency || '')
+      && String(payout.accountNumber || '') === String(account.account_number || '')
+      && String(payout.accountType || 'CORRENTE') === String(account.account_type || 'CORRENTE')
+      && String(payout.holderName || '') === String(account.holder_name || '')
+      && String(payout.document || '') === String(account.document || '');
+    const canWithdraw = savedAccountMatchesDraft && pendingFees <= 0 && amount !== null && amount <= available;
+    const filteredRows = rows.filter((item) => {
+      if (historyFilter === 'ABERTOS') return ['SOLICITADO', 'PROCESSANDO'].includes(item.status);
+      if (historyFilter === 'FINALIZADOS') return ['PAGO', 'RECUSADO'].includes(item.status);
+      return true;
+    });
     const set = (field, value) => setPayout((cur) => ({ ...cur, [field]: value }));
-    return <View style={s.stack}><Title title="Saques" subtitle="Cadastre PIX ou conta bancária e solicite retirada." /><Card><Text style={s.cardTitle}>Conta de saque</Text><View style={s.chips}><Chip active={payout.payoutMethod === 'PIX'} onPress={() => set('payoutMethod', 'PIX')}>PIX</Chip><Chip active={payout.payoutMethod === 'CONTA_BANCARIA'} onPress={() => set('payoutMethod', 'CONTA_BANCARIA')}>Conta</Chip></View>{payout.payoutMethod === 'PIX' ? <Field label="Chave PIX" value={payout.pixKey} onChangeText={(v) => set('pixKey', v)} /> : <><Field label="Banco" value={payout.bankName} onChangeText={(v) => set('bankName', v)} /><View style={s.twoCols}><Field label="Agência" value={payout.agency} onChangeText={(v) => set('agency', v)} /><Field label="Conta" value={payout.accountNumber} onChangeText={(v) => set('accountNumber', v)} /></View></>}<Field label="Titular" value={payout.holderName} onChangeText={(v) => set('holderName', v)} /><Field label="Documento" value={payout.document} onChangeText={(v) => set('document', v)} /><Button variant="primary" onPress={onSave}>Salvar conta</Button></Card><Card><Text style={s.cardTitle}>Solicitar saque</Text><Field label="Valor" value={withdrawAmount} onChangeText={setWithdrawAmount} keyboardType="decimal-pad" /><Button variant="primary" onPress={onWithdraw}>Sacar</Button></Card>{rows.map((item) => <Card key={item.id}><View style={s.cardHead}><Text style={s.cardTitle}>{brl(item.amount)}</Text><Badge>{labelStatus(item.status)}</Badge></View><Info label="Método" value={item.method === 'PIX' ? 'PIX' : 'Conta bancária'} /><Info label="Solicitado" value={when(item.created_at)} /></Card>)}</View>;
+    const saveAccount = async () => {
+      setSaving(true);
+      try {
+        await onSave();
+      } finally {
+        setSaving(false);
+      }
+    };
+    const requestWithdrawal = async () => {
+      setWithdrawing(true);
+      try {
+        await onWithdraw();
+      } finally {
+        setWithdrawing(false);
+      }
+    };
+
+    return (
+      <View style={s.stack}>
+        <Title title="Saques" subtitle="Acompanhe seu saldo, gerencie a conta de recebimento e solicite retiradas." />
+        <View style={s.metricGrid}>
+          <Metric label="Disponível para saque" value={brl(available)} tone="success" />
+          <Metric label="Taxas pendentes" value={brl(pendingFees)} tone={pendingFees > 0 ? 'warning' : 'success'} />
+          <Metric label="Solicitações" value={String(rows.length)} />
+        </View>
+
+        <Card>
+          <View style={s.cardHead}>
+            <View style={s.fill}>
+              <Text style={s.cardTitle}>Conta de recebimento</Text>
+              <Text style={s.small}>Os dados salvos serão usados pelo administrador para processar o repasse.</Text>
+            </View>
+            <Badge tone={account ? 'success' : 'warning'}>{account ? 'Cadastrada' : 'Pendente'}</Badge>
+          </View>
+          <View style={s.chips}>
+            <Chip active={payout.payoutMethod === 'PIX'} onPress={() => set('payoutMethod', 'PIX')}>PIX</Chip>
+            <Chip active={payout.payoutMethod === 'CONTA_BANCARIA'} onPress={() => set('payoutMethod', 'CONTA_BANCARIA')}>Conta bancária</Chip>
+          </View>
+          {payout.payoutMethod === 'PIX' ? (
+            <Field label="Chave PIX" value={payout.pixKey} onChangeText={(value) => set('pixKey', value)} placeholder="CPF, e-mail, telefone ou chave aleatória" />
+          ) : (
+            <>
+              <Field label="Banco" value={payout.bankName} onChangeText={(value) => set('bankName', value)} />
+              <View style={s.twoCols}>
+                <Field label="Agência" value={payout.agency} onChangeText={(value) => set('agency', value)} />
+                <Field label="Conta" value={payout.accountNumber} onChangeText={(value) => set('accountNumber', value)} />
+              </View>
+              <View style={s.chips}>
+                <Chip active={payout.accountType === 'CORRENTE'} onPress={() => set('accountType', 'CORRENTE')}>Corrente</Chip>
+                <Chip active={payout.accountType === 'POUPANCA'} onPress={() => set('accountType', 'POUPANCA')}>Poupança</Chip>
+              </View>
+            </>
+          )}
+          <View style={s.twoCols}>
+            <Field label="Titular" value={payout.holderName} onChangeText={(value) => set('holderName', value)} />
+            <Field label="CPF/CNPJ" value={payout.document} onChangeText={(value) => set('document', value)} keyboardType="number-pad" />
+          </View>
+          <Button variant="primary" disabled={saving} onPress={saveAccount}>{saving ? 'Salvando...' : 'Salvar conta de recebimento'}</Button>
+        </Card>
+
+        <Card>
+          <View style={s.cardHead}>
+            <View style={s.fill}>
+              <Text style={s.cardTitle}>Solicitar saque</Text>
+              <Text style={s.small}>{account?.payout_method === 'CONTA_BANCARIA' ? 'Destino: conta bancária salva' : account ? 'Destino: PIX salvo' : 'Cadastre uma conta antes de solicitar.'}</Text>
+            </View>
+            {account ? <Badge tone="primary">{account.payout_method === 'CONTA_BANCARIA' ? 'Conta bancária' : 'PIX'}</Badge> : null}
+          </View>
+          <Field label="Valor" value={withdrawAmount} onChangeText={setWithdrawAmount} keyboardType="decimal-pad" placeholder="0,00" />
+          <View style={s.rowBetween}>
+            <Text style={s.small}>Saldo disponível: {brl(available)}</Text>
+            <Button variant="soft" disabled={available <= 0} onPress={() => setWithdrawAmount(available.toFixed(2).replace('.', ','))}>Usar saldo</Button>
+          </View>
+          {pendingFees > 0 ? <Text style={s.tone_warning}>Resolva as taxas pendentes antes de solicitar um saque.</Text> : null}
+          {account && !savedAccountMatchesDraft ? <Text style={s.tone_warning}>Salve os dados atualizados antes de solicitar o saque.</Text> : null}
+          {amount !== null && amount > available ? <Text style={s.tone_warning}>O valor excede o saldo disponível.</Text> : null}
+          <Button variant="primary" disabled={!canWithdraw || withdrawing} onPress={requestWithdrawal}>{withdrawing ? 'Enviando solicitação...' : 'Solicitar saque'}</Button>
+        </Card>
+
+        <Card>
+          <View style={s.cardHead}>
+            <Text style={s.cardTitle}>Histórico de saques</Text>
+            <Badge>{rows.length}</Badge>
+          </View>
+          <View style={s.chips}>
+            {[
+              ['TODOS', 'Todos'],
+              ['ABERTOS', 'Em andamento'],
+              ['FINALIZADOS', 'Finalizados']
+            ].map(([value, label]) => (
+              <Chip key={value} active={historyFilter === value} onPress={() => setHistoryFilter(value)}>{label}</Chip>
+            ))}
+          </View>
+          {filteredRows.length ? filteredRows.map((item) => (
+            <View key={item.id} style={s.payoutHistoryItem}>
+              <View style={s.fill}>
+                <Text style={s.cardTitle}>{brl(item.amount)}</Text>
+                <Text style={s.small}>{item.method === 'PIX' ? 'PIX' : 'Conta bancária'} · {when(item.created_at)}</Text>
+              </View>
+              <Badge tone={item.status === 'PAGO' ? 'success' : item.status === 'RECUSADO' ? 'danger' : 'warning'}>{labelStatus(item.status)}</Badge>
+            </View>
+          )) : <Empty text={rows.length ? 'Nenhum saque neste filtro.' : 'Você ainda não solicitou saques.'} />}
+        </Card>
+      </View>
+    );
   }
 
 export function ReviewsScreen({ data, styles: s }) {

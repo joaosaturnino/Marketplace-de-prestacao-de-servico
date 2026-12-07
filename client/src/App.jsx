@@ -1,8 +1,6 @@
 import {
   ChevronDown,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   ShieldCheck,
   XCircle,
@@ -13,9 +11,7 @@ import { WorkspaceBar } from './components/WorkspaceBar.jsx';
 import { defaultViews, navGroups, navItems, roles } from './config/navigation.jsx';
 import { demoFeaturesEnabled } from './config/features.js';
 import { useAuth } from './hooks/useAuth.js';
-import { useTheme } from './hooks/useTheme.js';
 import { AdminPlatformSettingsPanel, ClientAddressesPanel, ProviderAvailabilityPanel } from './features/workspace/WorkspaceTools.jsx';
-import { SystemHealthPanel } from './features/admin/SystemHealthPanel.jsx';
 import { PromotionsPanel } from './features/admin/PromotionsPanel.jsx';
 import { OperationsCenter } from './features/operations/OperationsCenter.jsx';
 import { ProviderDirectory, ProviderPortfolioPanel } from './features/providers/ProviderDirectory.jsx';
@@ -26,9 +22,9 @@ import { VerificationPanel } from './features/account/VerificationPanel.jsx';
 import { ClientDashboard } from './features/client/ClientDashboard.jsx';
 import { ProviderDashboard } from './features/provider/ProviderDashboard.jsx';
 import { AdminDashboard } from './features/admin/AdminDashboard.jsx';
-import { BrandLockup, LegalDocument, LoginScreen, PublicFooter, PublicHeader, ThemeToggle } from './features/public/PublicExperience.jsx';
+import { BrandLockup, LegalDocument, LoginScreen, PLATFORM_FOOTER_DESCRIPTION, PlatformFooterBottom, PublicFooter, PublicHeader } from './features/public/PublicExperience.jsx';
 
-function AppShell({ user, theme, activeView, onNavigate, onToggleTheme, onLogout, children }) {
+function AppShell({ user, activeView, onNavigate, onLogout, children }) {
   const roleShellClass = `role-shell-${String(user.role || '').toLowerCase()}`;
   const itemsById = Object.fromEntries(navItems[user.role].map((item) => [item.id, item]));
   const groups = navGroups[user.role];
@@ -117,16 +113,6 @@ function AppShell({ user, theme, activeView, onNavigate, onToggleTheme, onLogout
       <aside className="sidebar">
         <div className="sidebar-brand-row">
           <BrandLockup role={user.role} userName={user.name} />
-          <button
-            className="sidebar-collapse-button"
-            type="button"
-            onClick={toggleSidebar}
-            title={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
-            aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-            aria-pressed={sidebarCollapsed}
-          >
-            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-          </button>
         </div>
         <button className="nav-search-trigger" type="button" onClick={() => setNavigationOpen(true)}>
           <Search size={16} /> <span>Buscar telas</span><kbd>Ctrl K</kbd>
@@ -212,9 +198,9 @@ function AppShell({ user, theme, activeView, onNavigate, onToggleTheme, onLogout
             <Menu size={16} /> <span>Mais</span>
           </button>
         </nav>
-        <div className="sidebar-footer" title="Pra Já, ambiente protegido">
+        <div className="sidebar-footer" title="É pra já, ambiente protegido">
           <span className="sidebar-footer-icon"><ShieldCheck size={16} /></span>
-          <span><strong>Ambiente protegido</strong><small>Pra Já · versão 1.0</small></span>
+          <span><strong>Ambiente protegido</strong><small>É pra já · versão 1.0</small></span>
         </div>
       </aside>
       <main className="content" id="app-content" tabIndex="-1">
@@ -223,16 +209,35 @@ function AppShell({ user, theme, activeView, onNavigate, onToggleTheme, onLogout
           groupLabel={activeGroup?.label}
           roleLabel={roles[user.role]}
           user={user}
-          theme={theme}
           unreadNotifications={unreadNotifications}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
           onOpenNavigation={() => setNavigationOpen(true)}
           onNotifications={() => onNavigate('notifications')}
           onProfile={() => onNavigate('profile')}
           onSecurity={() => onNavigate('security')}
-          onToggleTheme={onToggleTheme}
           onLogout={onLogout}
         />
         <div className="content-body">{children}</div>
+        <footer className="app-footer site-footer" aria-label="Rodapé do sistema">
+          <div className="app-footer-inner">
+            <div className="app-footer-main">
+              <div className="app-footer-brand">
+                <BrandLockup variant="footer" />
+                <p>{PLATFORM_FOOTER_DESCRIPTION}</p>
+              </div>
+              <div className="app-footer-trust">
+                <span className="app-footer-trust-icon"><ShieldCheck size={19} /></span>
+                <span className="app-footer-trust-copy">
+                  <strong>Ambiente protegido</strong>
+                  <small>Acesso organizado por perfil</small>
+                </span>
+                <span className="app-footer-status"><span />Protegido</span>
+              </div>
+            </div>
+            <PlatformFooterBottom className="app-footer-bottom" />
+          </div>
+        </footer>
       </main>
       {navigationOpen && (
         <div className="navigation-palette-backdrop" role="presentation" onMouseDown={() => setNavigationOpen(false)}>
@@ -326,7 +331,6 @@ function setViewAddress(view) {
 
 export default function App() {
   const auth = useAuth();
-  const theme = useTheme();
   const [activeView, setActiveView] = useState(() => {
     try {
       const savedUser = JSON.parse(sessionStorage.getItem('user') || 'null');
@@ -360,14 +364,14 @@ export default function App() {
 
   useEffect(() => {
     if (!auth.user) {
-      document.title = 'Pra Já';
+      document.title = 'É pra já';
       return;
     }
     const allowed = navItems[auth.user.role]?.some((item) => item.id === activeView);
     if (!allowed) return;
     localStorage.setItem(`activeView:${auth.user.role}`, activeView);
     setViewAddress(activeView);
-    document.title = `${getViewLabel(auth.user.role, activeView)} | Pra Já`;
+    document.title = `${getViewLabel(auth.user.role, activeView)} | É pra já`;
   }, [activeView, auth.user?.role]);
 
   useEffect(() => {
@@ -395,16 +399,14 @@ export default function App() {
   }
 
   if (!auth.user) {
-    return <LoginScreen onLogin={auth.saveSession} theme={theme.theme} onToggleTheme={theme.toggleTheme} />;
+    return <LoginScreen onLogin={auth.saveSession} />;
   }
 
   return (
     <AppShell
       user={auth.user}
-      theme={theme.theme}
       activeView={activeView}
       onNavigate={navigate}
-      onToggleTheme={theme.toggleTheme}
       onLogout={auth.logout}
     >
       {activeView === 'profile' && <ProfilePanel user={auth.user} onSessionUpdate={auth.saveSession} onLogout={auth.logout} />}
@@ -414,14 +416,13 @@ export default function App() {
       {activeView === 'addresses' && auth.user.role === 'CLIENTE' && <ClientAddressesPanel />}
       {activeView === 'availability' && auth.user.role === 'PRESTADOR' && <ProviderAvailabilityPanel />}
       {activeView === 'settings' && auth.user.role === 'ADMIN' && <AdminPlatformSettingsPanel />}
-      {activeView === 'health' && auth.user.role === 'ADMIN' && <SystemHealthPanel />}
       {activeView === 'promotions' && auth.user.role === 'ADMIN' && <PromotionsPanel />}
       {activeView === 'service-center' && <OperationsCenter user={auth.user} />}
       {activeView === 'providers' && auth.user.role === 'CLIENTE' && <ProviderDirectory onNavigate={navigate} />}
       {activeView === 'portfolio' && auth.user.role === 'PRESTADOR' && <ProviderPortfolioPanel />}
-      {!['profile', 'security', 'notifications', 'verification', 'verifications', 'addresses', 'availability', 'settings', 'health', 'promotions', 'service-center', 'providers', 'portfolio'].includes(activeView) && auth.user.role === 'CLIENTE' && <ClientDashboard view={activeView} onNavigate={navigate} enableDemoPayments={demoFeaturesEnabled} />}
-      {!['profile', 'security', 'notifications', 'verification', 'verifications', 'addresses', 'availability', 'settings', 'health', 'promotions', 'service-center', 'providers', 'portfolio'].includes(activeView) && auth.user.role === 'PRESTADOR' && <ProviderDashboard view={activeView} onNavigate={navigate} />}
-      {!['profile', 'security', 'notifications', 'verification', 'verifications', 'addresses', 'availability', 'settings', 'health', 'promotions', 'service-center', 'providers', 'portfolio'].includes(activeView) && auth.user.role === 'ADMIN' && <AdminDashboard view={activeView} onNavigate={navigate} />}
+      {!['profile', 'security', 'notifications', 'verification', 'verifications', 'addresses', 'availability', 'settings', 'promotions', 'service-center', 'providers', 'portfolio'].includes(activeView) && auth.user.role === 'CLIENTE' && <ClientDashboard view={activeView} onNavigate={navigate} enableDemoPayments={demoFeaturesEnabled} />}
+      {!['profile', 'security', 'notifications', 'verification', 'verifications', 'addresses', 'availability', 'settings', 'promotions', 'service-center', 'providers', 'portfolio'].includes(activeView) && auth.user.role === 'PRESTADOR' && <ProviderDashboard view={activeView} onNavigate={navigate} />}
+      {!['profile', 'security', 'notifications', 'verification', 'verifications', 'addresses', 'availability', 'settings', 'promotions', 'service-center', 'providers', 'portfolio'].includes(activeView) && auth.user.role === 'ADMIN' && <AdminDashboard view={activeView} onNavigate={navigate} />}
     </AppShell>
   );
 }

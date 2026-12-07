@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Chip, Empty, Field, Info, Metric, Title } from '../../components/ui';
 import { labelStatus, securityEventLabel, valueOr, when } from '../../formatters.mjs';
 
@@ -17,7 +18,6 @@ export function SecurityScreen({ security, passwordForm, setPasswordForm, twoFac
       <View style={s.stack}>
         <Title title="Segurança" subtitle="Senha, últimos acessos e verificações da conta." />
         <View style={s.metricGrid}>
-          <Metric label="Tentativas" value={String(account.failed_login_attempts || 0)} tone={account.failed_login_attempts ? 'warning' : 'success'} />
           <Metric label="Status" value={labelStatus(account.status)} tone={account.status === 'ATIVO' ? 'success' : 'warning'} />
         </View>
         <Card>
@@ -65,8 +65,6 @@ export function SecurityScreen({ security, passwordForm, setPasswordForm, twoFac
             <Text style={s.sectionTitle}>Plataforma</Text>
             <View style={s.metricGrid}>
               <Metric label="Bloqueados" value={String(stats.blocked_users || 0)} />
-              <Metric label="Bloqueio temp." value={String(stats.locked_users || 0)} />
-              <Metric label="Falhas" value={String(stats.users_with_failed_attempts || 0)} tone="warning" />
               <Metric label="Senhas antigas" value={String(stats.stale_passwords || 0)} tone="warning" />
               <Metric label="Contas com 2FA" value={`${String(stats.two_factor_users || 0)}/${String(stats.total_users || 0)}`} tone="success" />
             </View>

@@ -6,6 +6,7 @@ const valid = {
   isProduction: true,
   port: 3333,
   dbPoolSize: 10,
+  dbConnectTimeoutMs: 10_000,
   paymentReconciliationIntervalMs: 300_000,
   jwtSecret: 'f'.repeat(64),
   metricsToken: 'm'.repeat(64),
@@ -44,6 +45,7 @@ test('valida limites numéricos também em desenvolvimento', () => {
     isProduction: false,
     port: 70_000,
     dbPoolSize: 0,
+    dbConnectTimeoutMs: 100,
     paymentReconciliationIntervalMs: 1_000
-  }), /PORT.*DB_POOL_SIZE.*PAYMENT_RECONCILIATION_INTERVAL_MS/s);
+  }), /PORT.*DB_POOL_SIZE.*DB_CONNECT_TIMEOUT_MS.*PAYMENT_RECONCILIATION_INTERVAL_MS/s);
 });

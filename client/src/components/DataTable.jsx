@@ -1,9 +1,10 @@
-import { ArrowUpDown, Download } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpDown, Download } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { columnLabels } from '../config/navigation.jsx';
 import { StatusBadge } from './DashboardPrimitives.jsx';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const pageSize = 10;
 
 function formatPaymentMethod(value) {
   return {
@@ -72,6 +73,7 @@ export function exportCsv(filename, rows, columns) {
 export function DataTable({ rows, columns }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [sort, setSort] = useState({ column: columns[0], direction: 'asc' });
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     if (!columns.includes(sort.column)) setSort({ column: columns[0], direction: 'asc' });
@@ -84,8 +86,16 @@ export function DataTable({ rows, columns }) {
       : rows;
     return [...filteredRows].sort((a, b) => compareTableValues(a[sort.column], b[sort.column], sort.direction));
   }, [rows, columns, searchTerm, sort]);
+  const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
+  const pageStart = (currentPage - 1) * pageSize;
+  const pageRows = visibleRows.slice(pageStart, pageStart + pageSize);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, pageCount));
+  }, [pageCount]);
 
   function changeSort(column) {
+    setCurrentPage(1);
     setSort((current) => ({ column, direction: current.column === column && current.direction === 'asc' ? 'desc' : 'asc' }));
   }
 
@@ -93,15 +103,29 @@ export function DataTable({ rows, columns }) {
 
   return <>
     <div className="table-tools">
-      <label>Buscar na tabela<input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Filtrar registros visíveis" /></label>
+      <label>Buscar na tabela<input type="search" value={searchTerm} onChange={(event) => { setSearchTerm(event.target.value); setCurrentPage(1); }} placeholder="Filtrar registros" /></label>
       <span className="table-summary" role="status" aria-live="polite">{visibleRows.length} de {rows.length} registro(s)</span>
       <button type="button" onClick={() => exportCsv('prestacao-dados.csv', visibleRows, columns)} disabled={!visibleRows.length}><Download size={16} /> Exportar CSV</button>
     </div>
     <div className="table-wrap">
       {visibleRows.length === 0 ? <div className="empty compact">Nenhum registro encontrado para a busca.</div> : <table>
         <thead><tr>{columns.map((column) => <th key={column} aria-sort={sort.column === column ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => changeSort(column)}>{columnLabels[column] || column.replaceAll('_', ' ')}<ArrowUpDown size={14} aria-hidden="true" /></button></th>)}</tr></thead>
-        <tbody>{visibleRows.map((row, rowIndex) => <tr key={row.id ?? `${rowIndex}-${columns.map((column) => row[column]).join('-')}`}>{columns.map((column) => { const content = formatCell(column, row[column]); return <td key={column}>{column.includes('status') ? <StatusBadge value={content} /> : content}</td>; })}</tr>)}</tbody>
+        <tbody>{pageRows.map((row, rowIndex) => <tr key={row.id ?? `${pageStart + rowIndex}-${columns.map((column) => row[column]).join('-')}`}>{columns.map((column) => { const content = formatCell(column, row[column]); return <td key={column}>{column.includes('status') ? <StatusBadge value={content} /> : content}</td>; })}</tr>)}</tbody>
       </table>}
     </div>
+    {visibleRows.length > pageSize && (
+      <nav className="table-pagination" aria-label="Paginação da tabela">
+        <span>Registros {pageStart + 1}–{Math.min(pageStart + pageSize, visibleRows.length)} de {visibleRows.length}</span>
+        <div className="table-pagination-controls">
+          <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1}>
+            <ArrowLeft size={15} /> Anterior
+          </button>
+          <span aria-live="polite">Página {currentPage} de {pageCount}</span>
+          <button type="button" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={currentPage === pageCount}>
+            Próxima <ArrowRight size={15} />
+          </button>
+        </div>
+      </nav>
+    )}
   </>;
 }

@@ -39,6 +39,8 @@ DB_USER=usuario
 DB_PASSWORD=senha
 DB_NAME=prestacao_servicos
 DB_POOL_SIZE=10
+DB_CONNECT_TIMEOUT_MS=10000
+DB_FALLBACK_HOST=
 
 # Preencha conforme os provedores escolhidos no painel
 PUBLIC_API_URL=https://api.seudominio.com.br
@@ -52,7 +54,7 @@ SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=
 SMTP_PASSWORD=
-EMAIL_FROM=Pra Já <noreply@seudominio.com.br>
+EMAIL_FROM=É pra já <noreply@seudominio.com.br>
 RESEND_API_KEY=
 EXPO_ACCESS_TOKEN=
 FIREBASE_CREDENTIALS_PATH=

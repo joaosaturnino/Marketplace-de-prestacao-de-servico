@@ -14,11 +14,13 @@ test('mantém recursos disponíveis quando uma requisição falha', async () => 
   assert.equal(result.failures[0].label, 'planos');
 });
 
-test('explica falhas de conexão sem esconder os demais dados', () => {
+test('avisa com clareza e gentileza quando a API não está disponível', () => {
   const message = buildPartialLoadMessage([
     { label: 'solicitações', error: { status: 0 } }
   ]);
 
-  assert.match(message, /solicitações/);
-  assert.match(message, /API está em execução/);
+  assert.equal(
+    message,
+    'Algumas informações (solicitações) não puderam ser atualizadas agora. Estamos com dificuldade para acessar o sistema; tente novamente em alguns instantes.'
+  );
 });

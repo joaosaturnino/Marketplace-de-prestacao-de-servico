@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { Banknote, CheckCircle2, Clock3, ReceiptText, WalletCards } from 'lucide-react';
+import { ConfirmDialog } from '../../components/ConfirmDialog.jsx';
 import { DataTable, formatCell } from '../../components/DataTable.jsx';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -24,6 +27,7 @@ function formatFeeStatus(value) {
 }
 
 export function FinanceDashboard({ requests, transactions, totals, onConfirmPayment }) {
+  const [pendingPayment, setPendingPayment] = useState(null);
   const statusRows = [
     { label: 'Pagamentos confirmados', value: totals.paidCount, amount: totals.paid, icon: CheckCircle2 },
     { label: 'Aguardando confirmação', value: totals.pendingCount, amount: totals.pending, icon: Clock3 },
@@ -32,8 +36,7 @@ export function FinanceDashboard({ requests, transactions, totals, onConfirmPaym
   ];
 
   function confirmPayment(request) {
-    const confirmed = window.confirm(`Confirma o pagamento de ${currency.format(request.total_amount || 0)} referente a ${request.service_title}?`);
-    if (confirmed) onConfirmPayment(request.id);
+    setPendingPayment(request);
   }
 
   return (
@@ -80,11 +83,12 @@ export function FinanceDashboard({ requests, transactions, totals, onConfirmPaym
           </div>
         </div>
 
-        <div className="finance-table">
-          {requests.length === 0 ? (
-            <div className="empty">Nenhum pagamento encontrado.</div>
-          ) : (
-            requests.map((request) => (
+        <PaginatedList
+          items={requests}
+          className="finance-table"
+          label="Paginação da conciliação de pagamentos"
+          emptyContent={<div className="empty">Nenhum pagamento encontrado.</div>}
+          renderItem={(request) => (
               <article className="finance-row" key={request.id}>
                 <div className="finance-row-main">
                   <strong>{request.service_title}</strong>
@@ -116,9 +120,8 @@ export function FinanceDashboard({ requests, transactions, totals, onConfirmPaym
                   </button>
                 </div>
               </article>
-            ))
           )}
-        </div>
+        />
       </section>
 
       <section className="section">
@@ -130,6 +133,19 @@ export function FinanceDashboard({ requests, transactions, totals, onConfirmPaym
         </div>
         <DataTable rows={transactions} columns={['request_id', 'type', 'description', 'amount', 'created_at']} />
       </section>
+      {pendingPayment && (
+        <ConfirmDialog
+          title="Confirmar pagamento"
+          description={`Confirma o pagamento de ${currency.format(pendingPayment.total_amount || 0)} referente a ${pendingPayment.service_title}?`}
+          confirmLabel="Confirmar pagamento"
+          onCancel={() => setPendingPayment(null)}
+          onConfirm={() => {
+            const requestId = pendingPayment.id;
+            setPendingPayment(null);
+            onConfirmPayment(requestId);
+          }}
+        />
+      )}
     </>
   );
 }

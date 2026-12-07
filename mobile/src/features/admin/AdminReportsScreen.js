@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Share, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Metric, Title } from '../../components/ui';
 import { buildCsv } from '../../reporting.mjs';
 
@@ -7,13 +8,12 @@ const reports = [
   { key: 'users', title: 'Usuários', description: 'Contas, perfis e situação cadastral.', columns: ['name', 'email', 'role', 'status', 'city', 'state', 'services_count', 'requests_count'] },
   { key: 'requests', title: 'Operação', description: 'Solicitações, pagamentos, taxas e repasses.', columns: ['service_title', 'client_name', 'provider_name', 'status', 'payment_status', 'payment_method', 'total_amount', 'platform_fee', 'provider_amount'] },
   { key: 'transactions', title: 'Transações', description: 'Livro financeiro da plataforma.', columns: ['request_id', 'type', 'description', 'amount', 'created_at'] },
-  { key: 'planBilling', title: 'Boletos de planos', description: 'Cobranças e vencimentos das assinaturas.', columns: ['plan_name', 'target_role', 'amount', 'late_fee_rate', 'status', 'due_date', 'paid_at'] },
   { key: 'withdrawals', title: 'Saques', description: 'Repasses solicitados pelos prestadores.', columns: ['provider_name', 'provider_email', 'amount', 'method', 'status', 'created_at', 'paid_at'] }
 ];
 
 export function AdminReportsScreen({ data, styles: s, notice }) {
   const [sharing, setSharing] = useState('');
-  const sources = { ...data, planBilling: data.planBilling || [] };
+  const sources = { ...data };
   const totalRecords = reports.reduce((sum, report) => sum + (sources[report.key] || []).length, 0);
   const pendingPayments = (data.requests || []).filter((item) => item.payment_status !== 'PAGO').length;
 

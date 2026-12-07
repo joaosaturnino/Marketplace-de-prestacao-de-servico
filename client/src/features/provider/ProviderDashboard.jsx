@@ -9,7 +9,6 @@ import {
   Pencil,
   Plus,
   ReceiptText,
-  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
@@ -21,15 +20,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { DashboardSkeleton } from '../../components/DashboardSkeleton.jsx';
 import { DashboardPageHeader, MessageBanner, MetricGrid, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
+import { RequestJourney } from '../../components/RequestJourney.jsx';
+import { RoleOnboardingGuide } from '../../components/RoleOnboardingGuide.jsx';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh.js';
 import { BoletoDashboard } from '../client/ClientBillingDashboards.jsx';
 import { ConversationModal, DeleteRequestModal } from '../client/ClientRequestsDashboard.jsx';
 import { SupportDashboard } from '../support/SupportDashboard.jsx';
 import { SystemAlertsDashboard } from '../shared/SystemAlertsDashboard.jsx';
 import { ProviderClientsDashboard, ProviderFinanceDashboard, ProviderGoalsDashboard, ProviderOverviewDashboard, ProviderPricingDashboard } from './ProviderAnalyticsDashboards.jsx';
-import { ProviderPayoutDashboard, ProviderPlansDashboard, ProviderReviewsDashboard } from './ProviderCommercialDashboards.jsx';
+import { ProviderPayoutDashboard, ProviderReviewsDashboard } from './ProviderCommercialDashboards.jsx';
 import { formatPaymentMethod } from '../../utils/commerce.js';
 import { uniqueById } from '../../utils/collections.js';
-import { formatDateOnly, formatPlanLimit, formatRatingAverage, formatTimeOnly } from '../../utils/presentation.js';
+import { formatDateOnly, formatRatingAverage, formatTimeOnly } from '../../utils/presentation.js';
 import { buildPartialLoadMessage, hasResource, loadResourceGroup } from '../../utils/resources.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -39,7 +42,6 @@ export function ProviderDashboard({ view, onNavigate }) {
   const [services, setServices] = useState([]);
   const [requests, setRequests] = useState([]);
   const [reviews, setReviews] = useState([]);
-  const [planInfo, setPlanInfo] = useState({ plans: [], subscription: null, usage: { services_count: 0 } });
   const [payoutInfo, setPayoutInfo] = useState({ account: null, balance: { available_amount: 0, pending_fee_amount: 0 }, withdrawals: [] });
   const [message, setMessage] = useState('');
   const [initialLoading, setInitialLoading] = useState(true);
@@ -51,6 +53,7 @@ export function ProviderDashboard({ view, onNavigate }) {
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [requestFilter, setRequestFilter] = useState('TODOS');
   const [serviceStatusFilter, setServiceStatusFilter] = useState('TODOS');
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   async function load() {
     const { data, failures } = await loadResourceGroup([
@@ -58,14 +61,12 @@ export function ProviderDashboard({ view, onNavigate }) {
       { key: 'services', label: 'serviços', request: api('/services/mine') },
       { key: 'requests', label: 'solicitações', request: api('/requests/mine') },
       { key: 'reviews', label: 'avaliações', request: api('/reviews/mine') },
-      { key: 'plans', label: 'planos', request: api('/plans/mine') },
       { key: 'payouts', label: 'saques', request: api('/payouts/account') }
     ]);
     if (hasResource(data, 'categories')) setCategories(data.categories);
     if (hasResource(data, 'services')) setServices(data.services);
     if (hasResource(data, 'requests')) setRequests(uniqueById(data.requests));
     if (hasResource(data, 'reviews')) setReviews(data.reviews);
-    if (hasResource(data, 'plans')) setPlanInfo(data.plans);
     if (hasResource(data, 'payouts')) setPayoutInfo(data.payouts);
     if (failures.length) setMessage(buildPartialLoadMessage(failures));
     setLastUpdated(new Date());
@@ -82,6 +83,12 @@ export function ProviderDashboard({ view, onNavigate }) {
       setRefreshing(false);
     }
   }
+
+  useAutoRefresh({
+    enabled: !initialLoading,
+    onRefresh: load,
+    onError: (error) => setMessage(error.message)
+  });
 
   useEffect(() => {
     load()
@@ -199,17 +206,10 @@ export function ProviderDashboard({ view, onNavigate }) {
     }
   }
 
-  async function refreshPlans() {
-    const planRows = await api('/plans/mine');
-    setPlanInfo(planRows);
-    await load();
-  }
-
   const metrics = [
     { label: 'Serviços cadastrados', value: services.length, detail: 'ofertas publicadas', icon: BriefcaseBusiness },
     { label: 'Solicitações recebidas', value: requests.length, detail: 'no histórico comercial', icon: ClipboardList },
     { label: 'Avaliação média', value: formatRatingAverage(reviews), detail: `${reviews.length} avaliação(ões)`, icon: Star },
-    { label: 'Plano atual', value: planInfo.subscription?.name || 'Sem plano', detail: 'capacidade comercial', icon: ShieldCheck },
     { label: 'Saldo disponível', value: currency.format(payoutInfo.balance?.available_amount || 0), detail: 'liberado para saque', icon: Banknote },
     { label: 'A receber líquido', value: currency.format(requests.reduce((total, item) => total + Number(item.provider_amount || 0), 0)), detail: 'após taxas da plataforma', icon: WalletCards }
   ];
@@ -234,9 +234,6 @@ export function ProviderDashboard({ view, onNavigate }) {
       pendingCount: requests.filter((request) => request.payment_status !== 'PAGO').length
     };
   }, [requests]);
-  const hasActivePlan = Boolean(planInfo.subscription);
-  const planLimit = planInfo.subscription?.max_services;
-  const hasServiceSlots = hasActivePlan && (planLimit === null || planLimit === undefined || services.length < Number(planLimit));
   const filteredServices = serviceStatusFilter === 'TODOS'
     ? services
     : services.filter((service) => service.status === serviceStatusFilter);
@@ -314,12 +311,6 @@ export function ProviderDashboard({ view, onNavigate }) {
       description: 'Cadastre PIX ou conta bancária, acompanhe taxas pendentes e solicite saque.',
       icon: Banknote
     },
-    plans: {
-      eyebrow: 'Planos e assinatura',
-      title: 'Defina sua capacidade comercial',
-      description: 'Escolha o plano que controla limite de serviços, taxa da plataforma e nível de suporte.',
-      icon: ShieldCheck
-    },
     reviews: {
       eyebrow: 'Reputação',
       title: 'Avaliações dos clientes',
@@ -348,15 +339,19 @@ export function ProviderDashboard({ view, onNavigate }) {
       <MetricGrid metrics={metrics} />
 
       {view === 'overview' && (
-        <ProviderOverviewDashboard
-          services={services}
-          requests={requests}
-          reviews={reviews}
-          planInfo={planInfo}
-          payoutInfo={payoutInfo}
-          financeTotals={financeTotals}
-          onNavigate={onNavigate}
-        />
+        <>
+          {!onboardingDismissed && (
+            <RoleOnboardingGuide role="PRESTADOR" onNavigate={onNavigate} onDismiss={() => setOnboardingDismissed(true)} />
+          )}
+          <ProviderOverviewDashboard
+            services={services}
+            requests={requests}
+            reviews={reviews}
+            payoutInfo={payoutInfo}
+            financeTotals={financeTotals}
+            onNavigate={onNavigate}
+          />
+        </>
       )}
 
       {view === 'alerts' && (
@@ -364,7 +359,6 @@ export function ProviderDashboard({ view, onNavigate }) {
           role="PRESTADOR"
           requests={requests}
           services={services}
-          planInfo={planInfo}
           payoutInfo={payoutInfo}
           onNavigate={onNavigate}
         />
@@ -393,13 +387,9 @@ export function ProviderDashboard({ view, onNavigate }) {
               <h3>{editingService ? 'Editar serviço' : 'Novo serviço'}</h3>
               {editingService ? <Pencil size={18} /> : <Plus size={18} />}
             </div>
-            <div className={hasServiceSlots ? 'form-note' : 'form-note warning'}>
-              <strong>{hasActivePlan ? `Plano ${planInfo.subscription.name}` : 'Plano necessario'}</strong>
-              <span>
-                {hasActivePlan
-                  ? `${formatPlanLimit(planLimit)} permitidos. Você usa ${services.length}.`
-                  : 'Assine um plano para publicar serviços na plataforma.'}
-              </span>
+            <div className="form-note">
+              <strong>Publicação sem limites de plano</strong>
+              <span>Cadastre e administre seus serviços. A taxa é calculada somente quando houver uma contratação.</span>
             </div>
             <label>
               Categoria
@@ -428,8 +418,8 @@ export function ProviderDashboard({ view, onNavigate }) {
                   <input required type="number" min="15" step="1" value={form.durationMinutes} onChange={(event) => setForm((current) => ({ ...current, durationMinutes: event.target.value }))} />
               </label>
             </div>
-            <button className="primary" type="submit" disabled={!editingService && !hasServiceSlots}>
-              {editingService ? 'Salvar alterações' : hasServiceSlots ? 'Cadastrar serviço' : hasActivePlan ? 'Limite do plano atingido' : 'Escolha um plano'}
+            <button className="primary" type="submit">
+              {editingService ? 'Salvar alterações' : 'Cadastrar serviço'}
             </button>
             {editingService && (
               <button type="button" onClick={resetServiceForm}>Cancelar edição</button>
@@ -447,11 +437,12 @@ export function ProviderDashboard({ view, onNavigate }) {
                 ))}
               </div>
             </div>
-            <div className="stack">
-              {filteredServices.length === 0 ? (
-                <div className="empty compact">Nenhum serviço encontrado neste filtro.</div>
-              ) : (
-                filteredServices.map((service) => (
+            <PaginatedList
+              items={filteredServices}
+              className="stack"
+              label="Paginação dos serviços"
+              emptyContent={<div className="empty compact">Nenhum serviço encontrado neste filtro.</div>}
+              renderItem={(service) => (
                   <div className="list-item service-management-row" key={service.id}>
                     <div>
                       <strong>{service.title}</strong>
@@ -470,9 +461,8 @@ export function ProviderDashboard({ view, onNavigate }) {
                       </button>
                     </div>
                   </div>
-                ))
               )}
-            </div>
+            />
           </section>
         </section>
       )}
@@ -492,10 +482,12 @@ export function ProviderDashboard({ view, onNavigate }) {
             ))}
           </div>
         </div>
-        <div className="stack">
-          {filteredRequests.length === 0 ? (
-            <div className="empty">Nenhuma solicitação encontrada para este filtro.</div>
-          ) : filteredRequests.map((request) => (
+        <PaginatedList
+          items={filteredRequests}
+          className="stack"
+          label="Paginação das solicitações recebidas"
+          emptyContent={<div className="empty">Nenhuma solicitação encontrada para este filtro.</div>}
+          renderItem={(request) => (
             <article className="request-row" key={request.id}>
               <div className="request-main">
                 <strong>{request.service_title}</strong>
@@ -531,6 +523,7 @@ export function ProviderDashboard({ view, onNavigate }) {
               </div>
               <StatusBadge value={request.status} />
               <StatusBadge value={request.payment_status || 'PENDENTE'} />
+              <RequestJourney request={request} role="PRESTADOR" />
               <div className="actions">
                 <button type="button" onClick={() => openConversation(request)}>
                   <MessageSquareText size={16} /> Conversar
@@ -566,21 +559,17 @@ export function ProviderDashboard({ view, onNavigate }) {
                 <small className="row-warning">Aguardando pagamento para liberar o atendimento.</small>
               )}
             </article>
-          ))}
-        </div>
+          )}
+        />
       </section>
       )}
 
       {view === 'finance' && (
-        <ProviderFinanceDashboard requests={requests} totals={financeTotals} subscription={planInfo.subscription} />
+        <ProviderFinanceDashboard requests={requests} totals={financeTotals} />
       )}
 
       {view === 'boletos' && (
-        <BoletoDashboard requests={requests} billings={planInfo.billings} />
-      )}
-
-      {view === 'plans' && (
-        <ProviderPlansDashboard planInfo={planInfo} onChanged={refreshPlans} />
+        <BoletoDashboard requests={requests} />
       )}
 
       {view === 'payouts' && (

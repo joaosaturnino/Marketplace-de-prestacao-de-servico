@@ -39,5 +39,8 @@ jobs:
         working-directory: mobile
         run: npx expo-doctor
 
+      - name: Instalar Chromium para testes ponta a ponta
+        run: npx playwright install --with-deps chromium
+
       - name: Validar API, web e mobile
         run: npm run verify

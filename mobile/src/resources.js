@@ -16,6 +16,6 @@ export function partialLoadMessage(failures) {
   const labels = failures.map((failure) => failure.label).join(', ');
   const offline = failures.some((failure) => failure.error?.status === 0);
   return offline
-    ? `Não foi possível conectar à API para atualizar: ${labels}.`
+    ? `Algumas informações (${labels}) não puderam ser atualizadas agora. Estamos com dificuldade para acessar o sistema; tente novamente em alguns instantes.`
     : `Alguns dados não foram atualizados: ${labels}.`;
 }

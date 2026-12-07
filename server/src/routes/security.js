@@ -14,7 +14,7 @@ router.use(authenticate);
 router.get('/me', async (req, res, next) => {
   try {
     const [user] = await query(
-      `SELECT id, name, email, role, status, failed_login_attempts, locked_until, last_login_at, password_changed_at, two_factor_enabled
+      `SELECT id, name, email, role, status, last_login_at, password_changed_at, two_factor_enabled
       FROM users
       WHERE id = ?
       LIMIT 1`,
@@ -123,7 +123,7 @@ router.patch('/password', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await query(
       `UPDATE users
-      SET password_hash = ?, password_changed_at = NOW(), failed_login_attempts = 0, locked_until = NULL
+      SET password_hash = ?, password_changed_at = NOW()
       WHERE id = ?`,
       [passwordHash, req.user.id]
     );
@@ -185,8 +185,6 @@ router.get('/admin/summary', authorize('ADMIN'), async (_req, res, next) => {
     const [stats] = await query(
       `SELECT
         SUM(status = 'BLOQUEADO') AS blocked_users,
-        SUM(locked_until IS NOT NULL AND locked_until > NOW()) AS locked_users,
-        SUM(failed_login_attempts >= 3) AS users_with_failed_attempts,
         SUM(password_changed_at < DATE_SUB(NOW(), INTERVAL 180 DAY)) AS stale_passwords,
         SUM(two_factor_enabled = TRUE) AS two_factor_users,
         COUNT(*) AS total_users
@@ -235,10 +233,6 @@ function buildRecommendations(user) {
 
   if (daysSincePasswordChange === null || daysSincePasswordChange > 180) {
     recommendations.push('Troque sua senha para manter a conta atualizada.');
-  }
-
-  if (Number(user?.failed_login_attempts || 0) > 0) {
-    recommendations.push('Houve tentativa recente de login incorreto. Revise os acessos abaixo.');
   }
 
   if (!user?.two_factor_enabled) {

@@ -1,6 +1,6 @@
 # Visão geral
 
-O Pra Já é uma plataforma para conectar clientes que precisam contratar serviços a prestadores que oferecem esses atendimentos. Além da contratação, o sistema cobre pagamentos, boletos, planos, saques, suporte, relatórios e administração da operação.
+O É pra já é uma plataforma para conectar clientes que precisam contratar serviços a prestadores que oferecem esses atendimentos. Além da contratação, o sistema cobre pagamentos, boletos, planos, saques, suporte, relatórios e administração da operação.
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Centralizar em um único sistema:
 ## Módulos principais
 
 - **Autenticação**: cadastro, login, sessão por token JWT e expiração de sessão.
-- **Segurança**: senha forte, bloqueio temporário por tentativas inválidas, auditoria de eventos e invalidação de sessões antigas após troca de senha.
+- **Segurança**: senha forte, autenticação em duas etapas, auditoria de eventos e invalidação de sessões antigas após troca de senha.
 - **Serviços**: catálogo público, cadastro de serviços por prestadores e pausa/ativação.
 - **Solicitações**: contratação, agenda, status e mensagens.
 - **Pagamentos**: modo demonstrativo, checkout hospedado Mercado Pago/Stripe, webhooks assinados, reconciliação e estornos idempotentes.

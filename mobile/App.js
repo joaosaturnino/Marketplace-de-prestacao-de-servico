@@ -1,14 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFonts } from 'expo-font';
+import {
+  Montserrat_400Regular
+} from '@expo-google-fonts/montserrat/400Regular';
+import { Montserrat_700Bold } from '@expo-google-fonts/montserrat/700Bold';
+import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat/800ExtraBold';
+import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
 import {
   ActivityIndicator,
+  AppState,
   Alert,
+  Image,
   Linking,
+  Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StatusBar,
-  Text,
   View
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -20,14 +30,16 @@ import { listenForNotificationActions, registerForPushNotifications } from './sr
 import { ServiceRequestModal } from './src/components/ServiceRequestModal';
 import { Badge, Button, Card, Chip, Empty, Field, Info, Metric, MobileMessage, MobileUiProvider, RouteIcon, Stat, Title } from './src/components/ui';
 import { AdminUsersScreen } from './src/features/admin/AdminUsersScreen';
-import { AdminPlansScreen } from './src/features/admin/AdminPlansScreen';
 import { AdminFinanceScreen } from './src/features/admin/AdminFinanceScreen';
 import { AdminWithdrawalsScreen } from './src/features/admin/AdminWithdrawalsScreen';
 import { AdminReportsScreen } from './src/features/admin/AdminReportsScreen';
 import { AdminAuditScreen } from './src/features/admin/AdminAuditScreen';
 import { AdminCategoriesScreen } from './src/features/admin/AdminCategoriesScreen';
 import { makeStyles, themeMap } from './src/theme';
+import { MontserratText as Text } from './src/components/typography';
 import { brl, labelStatus, payLabel, securityEventLabel, valueOr, when } from './src/formatters.mjs';
+import { parseWithdrawalAmount } from './src/payout-validation.mjs';
+import { normalizeScheduledAt } from './src/scheduling-validation.mjs';
 import { LoginScreen } from './src/features/public/LoginScreen';
 import { BottomNavigation } from './src/components/BottomNavigation';
 import { MenuScreen } from './src/features/shared/MenuScreen';
@@ -37,7 +49,7 @@ import { SupportScreen } from './src/features/shared/SupportScreen';
 import { ProfileScreen, SecurityScreen, VerificationScreen } from './src/features/account/AccountScreens';
 import { ClientAgendaScreen, ClientBudgetScreen, ClientOverviewScreen, ClientRoutineScreen } from './src/features/client/ClientInsightsScreens';
 import { ProviderClientsScreen, ProviderFinanceScreen, ProviderGoalsScreen, ProviderOverviewScreen, ProviderPricingScreen } from './src/features/provider/ProviderInsightsScreens';
-import { BoletosScreen, ClientServicesScreen, PaymentsScreen, PayoutsScreen, PlansScreen, ProviderAgendaScreen, ProviderServicesScreen, RequestsScreen, ReviewsScreen } from './src/features/shared/TransactionalScreens';
+import { BoletosScreen, ClientServicesScreen, PaymentsScreen, PayoutsScreen, ProviderAgendaScreen, ProviderServicesScreen, RequestsScreen, ReviewsScreen } from './src/features/shared/TransactionalScreens';
 
 const demoAccounts = {
   client: { email: process.env.EXPO_PUBLIC_DEMO_CLIENT_EMAIL || '', password: process.env.EXPO_PUBLIC_DEMO_CLIENT_PASSWORD || '' },
@@ -52,32 +64,54 @@ const initialAvailability = weekDays.map((_, weekday) => ({ weekday, startTime: 
 
 
 export default function App() {
-  const [theme, setTheme] = useState('light');
-  const c = themeMap[theme];
+  const [fontsLoaded, fontError] = useFonts({
+    Montserrat_400Regular,
+    Montserrat_700Bold,
+    Montserrat_800ExtraBold,
+    Montserrat_900Black
+  });
+
+  if (fontError) throw fontError;
+  if (!fontsLoaded) return null;
+
+  return <AppContent />;
+}
+
+function AppContent() {
+  const c = themeMap.dark;
   const s = useMemo(() => makeStyles(c), [c]);
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [view, setView] = useState('services');
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState('');
+  const [developerInfoVisible, setDeveloperInfoVisible] = useState(false);
+  const developerLogoTapsRef = useRef({ count: 0, lastTapAt: 0 });
   const [data, setData] = useState({});
   const [authMode, setAuthMode] = useState('login');
   const [authRole, setAuthRole] = useState('CLIENTE');
-  const [auth, setAuth] = useState({ name: '', email: '', password: '', twoFactorCode: '', phone: '', city: '', state: '', address: '', document: '', bio: '' });
+  const [auth, setAuth] = useState({ name: '', email: '', password: '', twoFactorCode: '', phone: '', city: '', state: '', address: '', document: '', bio: '', acceptedLegalTerms: false });
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [serviceCity, setServiceCity] = useState('');
+  const [minimumRating, setMinimumRating] = useState('');
+  const [serviceSort, setServiceSort] = useState('RELEVANCIA');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState([]);
   const [clientAgendaFilter, setClientAgendaFilter] = useState('PROXIMOS');
   const [providerClientFilter, setProviderClientFilter] = useState('TODOS');
   const [selected, setSelected] = useState(null);
+  const [requesting, setRequesting] = useState(false);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [requestForm, setRequestForm] = useState({ scheduledAt: '', address: '', notes: '', couponCode: '', paymentMethod: 'PIX', idempotencyKey: newIdempotencyKey() });
   const [couponPreview, setCouponPreview] = useState(null);
   const [serviceForm, setServiceForm] = useState({ categoryId: '', title: '', description: '', price: '', durationMinutes: '60' });
+  const [growthProjection, setGrowthProjection] = useState({ services: '25', serviceFeeRate: '12', averageTicket: '180' });
   const [profile, setProfile] = useState({ name: '', email: '', phone: '', city: '', state: '', address: '', document: '', bio: '' });
   const [security, setSecurity] = useState({ me: null, admin: null });
   const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -85,6 +119,7 @@ export default function App() {
   const [twoFactorForm, setTwoFactorForm] = useState({ code: '', password: '' });
   const [verificationForm, setVerificationForm] = useState({ documentType: 'CPF', documentNumber: '', documentUrl: '', notes: '', reviewNote: '' });
   const [payout, setPayout] = useState({ payoutMethod: 'PIX', pixKey: '', bankName: '', agency: '', accountNumber: '', accountType: 'CORRENTE', holderName: '', document: '' });
+  const payoutDirtyRef = useRef(false);
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [supportSelected, setSupportSelected] = useState(null);
   const [supportMessages, setSupportMessages] = useState([]);
@@ -129,6 +164,27 @@ export default function App() {
   }, [user, token, view]);
 
   useEffect(() => {
+    if (!user || !token) return undefined;
+    let active = true;
+    let inFlight = false;
+    const refreshActiveScreen = () => {
+      if (!active || inFlight || AppState.currentState !== 'active') return;
+      inFlight = true;
+      loadData({ showLoader: false, preserveMessage: true })
+        .finally(() => { inFlight = false; });
+    };
+    const interval = setInterval(refreshActiveScreen, 30_000);
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshActiveScreen();
+    });
+    return () => {
+      active = false;
+      clearInterval(interval);
+      appStateSubscription.remove();
+    };
+  }, [user, token, view]);
+
+  useEffect(() => {
     const subscription = listenForNotificationActions((targetView) => setView(targetView));
     return () => subscription.remove();
   }, []);
@@ -151,6 +207,7 @@ export default function App() {
 
   function logout() {
     clearStoredSession().catch(() => {});
+    payoutDirtyRef.current = false;
     setUser(null);
     setToken(null);
     setData({});
@@ -168,9 +225,9 @@ export default function App() {
     if (text) setTimeout(() => setMessage(''), 3500);
   };
 
-  async function loadData() {
-    setLoading(true);
-    setMessage('');
+  async function loadData({ showLoader = true, preserveMessage = false } = {}) {
+    if (showLoader) setLoading(true);
+    if (!preserveMessage) setMessage('');
     try {
       let resources = [];
       if (user.role === 'CLIENTE') {
@@ -178,7 +235,6 @@ export default function App() {
           ['categories', 'categorias', '/categories'],
           ['services', 'serviços', '/services'],
           ['requests', 'solicitações', '/requests/mine'],
-          ['plans', 'planos', '/plans/mine'],
           ['supportTickets', 'suporte', '/support/tickets'],
           ['notifications', 'notificações', '/notifications'],
           ['notificationPreferences', 'preferências de notificação', '/notifications/preferences'],
@@ -193,7 +249,6 @@ export default function App() {
           ['services', 'serviços', '/services/mine'],
           ['requests', 'solicitações', '/requests/mine'],
           ['reviews', 'avaliações', '/reviews/mine'],
-          ['plans', 'planos', '/plans/mine'],
           ['payouts', 'saques', '/payouts/account'],
           ['supportTickets', 'suporte', '/support/tickets'],
           ['notifications', 'notificações', '/notifications'],
@@ -206,13 +261,10 @@ export default function App() {
       } else {
         resources = [
           ['overview', 'resumo', '/admin/overview'],
-          ['systemHealth', 'saúde do sistema', '/admin/system-health'],
           ['promotions', 'cupons', '/promotions'],
           ['requests', 'solicitações', '/admin/requests'],
           ['transactions', 'transações', '/admin/transactions'],
           ['withdrawals', 'saques', '/admin/withdrawals'],
-          ['planSummary', 'planos', '/plans/admin/summary'],
-          ['planBilling', 'cobranças', '/admin/plan-billing'],
           ['users', 'usuários', '/admin/users'],
           ['categories', 'categorias', '/categories'],
           ['supportTickets', 'suporte', '/support/tickets'],
@@ -228,7 +280,7 @@ export default function App() {
       setData((current) => ({ ...current, ...result.data }));
       if (result.failures.length) notice(partialLoadMessage(result.failures));
 
-      if (result.data.payouts) {
+      if (result.data.payouts && !payoutDirtyRef.current) {
         const account = result.data.payouts.account || {};
         setPayout({ payoutMethod: account.payout_method || 'PIX', pixKey: account.pix_key || '', bankName: account.bank_name || '', agency: account.agency || '', accountNumber: account.account_number || '', accountType: account.account_type || 'CORRENTE', holderName: account.holder_name || '', document: account.document || '' });
       }
@@ -249,7 +301,17 @@ export default function App() {
     } catch (error) {
       notice(error.message);
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
+    }
+  }
+
+  async function refreshData() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await loadData({ showLoader: false });
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -382,9 +444,15 @@ export default function App() {
   }
 
   async function createRequest() {
-    if (!selected) return;
+    if (!selected || requesting) return;
+    const scheduledAt = normalizeScheduledAt(requestForm.scheduledAt);
+    if (scheduledAt === null) {
+      notice('Informe uma data e horário válidos ou deixe o campo em branco.');
+      return;
+    }
+    setRequesting(true);
     try {
-      const result = await signed('/requests', { method: 'POST', headers: { 'Idempotency-Key': requestForm.idempotencyKey }, body: { serviceId: selected.id, scheduledAt: requestForm.scheduledAt, address: requestForm.address, notes: requestForm.notes, couponCode: requestForm.couponCode, paymentMethod: requestForm.paymentMethod } });
+      const result = await signed('/requests', { method: 'POST', headers: { 'Idempotency-Key': requestForm.idempotencyKey }, body: { serviceId: selected.id, scheduledAt, address: requestForm.address, notes: requestForm.notes, couponCode: requestForm.couponCode, paymentMethod: requestForm.paymentMethod } });
       setSelected(null);
       setRequestForm({ scheduledAt: '', address: '', notes: '', couponCode: '', paymentMethod: 'PIX', idempotencyKey: newIdempotencyKey() });
       setCouponPreview(null);
@@ -399,11 +467,15 @@ export default function App() {
       if (result.payment?.method === 'BOLETO' && Number(result.payment?.amount || 0) > 0) Alert.alert('Boleto gerado', result.payment.digitable_line || result.payment.boleto_code || 'Boleto pendente.');
     } catch (error) {
       notice(error.message);
+    } finally {
+      setRequesting(false);
     }
   }
 
   async function validateMobileCoupon() {
     if (!selected || !requestForm.couponCode.trim()) return notice('Informe um código de cupom.');
+    if (validatingCoupon) return;
+    setValidatingCoupon(true);
     try {
       const result = await signed('/promotions/validate', { method: 'POST', body: { code: requestForm.couponCode, subtotal: selected.price } });
       setCouponPreview(result);
@@ -411,6 +483,8 @@ export default function App() {
     } catch (error) {
       setCouponPreview(null);
       notice(error.message);
+    } finally {
+      setValidatingCoupon(false);
     }
   }
 
@@ -427,16 +501,6 @@ export default function App() {
   async function confirmPix(id) {
     try {
       const result = await signed(`/requests/${id}/confirm-payment`, { method: 'PATCH' });
-      notice(result.message);
-      await loadData();
-    } catch (error) {
-      notice(error.message);
-    }
-  }
-
-  async function subscribe(planId) {
-    try {
-      const result = await signed('/plans/subscribe', { method: 'POST', body: { planId } });
       notice(result.message);
       await loadData();
     } catch (error) {
@@ -491,7 +555,7 @@ export default function App() {
     try {
       const result = await signed('/profile/export');
       await Share.share({
-        title: 'Meus dados do Pra Já',
+        title: 'Meus dados do É pra já',
         message: JSON.stringify(result, null, 2)
       });
     } catch (error) {
@@ -668,6 +732,7 @@ export default function App() {
   async function savePayout() {
     try {
       const result = await signed('/payouts/account', { method: 'PATCH', body: payout });
+      payoutDirtyRef.current = false;
       notice(result.message);
       await loadData();
     } catch (error) {
@@ -676,8 +741,28 @@ export default function App() {
   }
 
   async function withdraw() {
+    const amount = parseWithdrawalAmount(withdrawAmount);
+    const savedAccount = data.payouts?.account;
+    const balance = data.payouts?.balance || {};
+    if (amount === null) {
+      notice('Informe um valor de saque válido.');
+      return;
+    }
+    if (!savedAccount || savedAccount.payout_method !== payout.payoutMethod) {
+      notice('Salve a conta de recebimento antes de solicitar o saque.');
+      return;
+    }
+    if (Number(balance.pending_fee_amount || 0) > 0) {
+      notice('Há taxas pendentes que precisam ser compensadas antes de solicitar um saque.');
+      return;
+    }
+    if (amount > Number(balance.available_amount || 0)) {
+      notice('O valor informado é maior que o saldo disponível.');
+      return;
+    }
+
     try {
-      const result = await signed('/payouts/withdraw', { method: 'POST', body: { amount: withdrawAmount, method: payout.payoutMethod } });
+      const result = await signed('/payouts/withdraw', { method: 'POST', body: { amount, method: savedAccount.payout_method } });
       notice(result.message);
       setWithdrawAmount('');
       await loadData();
@@ -736,7 +821,7 @@ export default function App() {
 
 
 
-  function Shell() {
+  function renderShell() {
     const items = nav[user.role] || [];
     const activeLabel = view === 'menu' ? 'Menu' : items.find(([id]) => id === view)?.[1] || 'Painel';
     const rolePillStyle = user.role === 'ADMIN' ? s.roleAdmin : user.role === 'PRESTADOR' ? s.roleProvider : s.roleClient;
@@ -744,27 +829,29 @@ export default function App() {
     return (
       <View style={s.screen}>
         <View style={s.header}>
-          <View style={s.headerBrand}>
-            <View style={s.brandMark}><Text style={s.brandMarkText}>PJ</Text><View style={s.brandAccent} /></View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Logo É pra já"
+            onPress={handleDeveloperLogoPress}
+            style={({ pressed }) => [s.headerBrand, pressed && s.pressed]}
+          >
+            <View style={s.brandMark}><Image source={require('./assets/brand-icon.png')} style={s.brandIcon} /></View>
             <View style={s.fill}>
-              <Text style={s.appName}>Pra Já</Text>
+              <Text style={s.appName}>É pra <Text style={{ color: c.accent }}>já</Text></Text>
               <View style={s.roleLine}>
                 <View style={[s.rolePill, rolePillStyle]}><Text style={[s.rolePillText, rolePillTextStyle]}>{roles[user.role]}</Text></View>
                 <Text style={s.small}>{activeLabel}</Text>
               </View>
             </View>
-          </View>
+          </Pressable>
           <View style={s.headerButtons}>
-            <Pressable onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')} style={({ pressed }) => [s.headerAction, pressed && s.pressed]}>
-              <Text style={s.headerActionText}>{theme === 'dark' ? 'Claro' : 'Escuro'}</Text>
-            </Pressable>
             <Pressable onPress={logout} style={({ pressed }) => [s.headerAction, s.headerActionDanger, pressed && s.pressed]}>
               <Text style={[s.headerActionText, s.headerActionTextDanger]}>Sair</Text>
             </Pressable>
           </View>
         </View>
         <MobileMessage message={message} />
-        {loading ? <View style={s.loading}><ActivityIndicator color={c.primary} size="large" /><Text style={s.muted}>Carregando dados...</Text></View> : <ScrollView style={s.main} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>{content()}</ScrollView>}
+        {loading ? <View style={s.loading}><ActivityIndicator color={c.primary} size="large" /><Text style={s.muted}>Carregando dados...</Text></View> : <ScrollView style={s.main} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshData} colors={[c.primary]} tintColor={c.primary} progressBackgroundColor={c.surface} />}>{content()}</ScrollView>}
         <BottomNavigation items={bottomNav[user.role] || items.slice(0, 5)} activeView={view} onNavigate={setView} styles={s} />
         <ServiceRequestModal
           visible={Boolean(selected)}
@@ -774,6 +861,8 @@ export default function App() {
           couponPreview={couponPreview}
           setCouponPreview={setCouponPreview}
           onValidateCoupon={validateMobileCoupon}
+          validatingCoupon={validatingCoupon}
+          requesting={requesting}
           onSubmit={createRequest}
           onClose={() => { setSelected(null); setCouponPreview(null); }}
           styles={s}
@@ -783,6 +872,18 @@ export default function App() {
         />
       </View>
     );
+  }
+
+  function handleDeveloperLogoPress() {
+    const now = Date.now();
+    const previous = developerLogoTapsRef.current;
+    const count = now - previous.lastTapAt <= 1800 ? previous.count + 1 : 1;
+    developerLogoTapsRef.current = { count, lastTapAt: now };
+
+    if (count === 5) {
+      developerLogoTapsRef.current.count = 0;
+      setDeveloperInfoVisible(true);
+    }
   }
 
   function content() {
@@ -801,11 +902,10 @@ export default function App() {
       if (view === 'agenda') return <ClientAgendaScreen data={data} filter={clientAgendaFilter} setFilter={setClientAgendaFilter} styles={s} />;
       if (view === 'addresses') return ClientAddresses();
       if (view === 'providers') return ProviderDirectoryMobile();
-      if (view === 'services') return <ClientServicesScreen data={data} search={search} setSearch={setSearch} category={category} setCategory={setCategory} maxPrice={maxPrice} setMaxPrice={setMaxPrice} verifiedOnly={verifiedOnly} setVerifiedOnly={setVerifiedOnly} favoritesOnly={favoritesOnly} setFavoritesOnly={setFavoritesOnly} favoriteIds={favoriteIds} setFavoriteIds={setFavoriteIds} onSelect={setSelected} styles={s} />;
+      if (view === 'services') return <ClientServicesScreen data={data} search={search} setSearch={setSearch} category={category} setCategory={setCategory} maxPrice={maxPrice} setMaxPrice={setMaxPrice} city={serviceCity} setCity={setServiceCity} minimumRating={minimumRating} setMinimumRating={setMinimumRating} serviceSort={serviceSort} setServiceSort={setServiceSort} verifiedOnly={verifiedOnly} setVerifiedOnly={setVerifiedOnly} favoritesOnly={favoritesOnly} setFavoritesOnly={setFavoritesOnly} favoriteIds={favoriteIds} setFavoriteIds={setFavoriteIds} onSelect={setSelected} styles={s} />;
       if (view === 'requests') return <RequestsScreen data={data} role="CLIENTE" onConfirmPayment={confirmPix} enableDemoPayments={demoAccessEnabled} onPatchRequest={patchRequest} styles={s} />;
       if (view === 'payments') return <PaymentsScreen data={data} styles={s} />;
       if (view === 'boletos') return <BoletosScreen data={data} user={user} onConfirmPayment={confirmPix} enableDemoPayments={demoAccessEnabled} styles={s} />;
-      if (view === 'plans') return <PlansScreen data={data} user={user} onSubscribe={subscribe} styles={s} />;
       return profileScreen;
     }
     if (user.role === 'PRESTADOR') {
@@ -817,8 +917,7 @@ export default function App() {
       if (view === 'requests') return <RequestsScreen data={data} role="PRESTADOR" onConfirmPayment={confirmPix} onPatchRequest={patchRequest} styles={s} />;
       if (view === 'finance') return <ProviderFinanceScreen data={data} styles={s} />;
       if (view === 'boletos') return <BoletosScreen data={data} user={user} onConfirmPayment={confirmPix} styles={s} />;
-      if (view === 'payouts') return <PayoutsScreen data={data} payout={payout} setPayout={setPayout} withdrawAmount={withdrawAmount} setWithdrawAmount={setWithdrawAmount} onSave={savePayout} onWithdraw={withdraw} styles={s} />;
-      if (view === 'plans') return <PlansScreen data={data} user={user} onSubscribe={subscribe} styles={s} />;
+      if (view === 'payouts') return <PayoutsScreen data={data} payout={payout} setPayout={(update) => { payoutDirtyRef.current = true; setPayout(update); }} withdrawAmount={withdrawAmount} setWithdrawAmount={setWithdrawAmount} onSave={savePayout} onWithdraw={withdraw} styles={s} />;
       if (view === 'reviews') return <ReviewsScreen data={data} styles={s} />;
       if (view === 'agenda') return <ProviderAgendaScreen data={data} styles={s} />;
       if (view === 'availability') return ProviderAvailability();
@@ -826,15 +925,13 @@ export default function App() {
       return profileScreen;
     }
     if (view === 'overview') return AdminOverview();
-    if (view === 'health') return AdminSystemHealth();
-    if (view === 'simulator') return AdminSimulator();
+    if (view === 'simulator') return AdminSimulator({ projection: growthProjection, onProjectionChange: setGrowthProjection });
     if (view === 'promotions') return AdminPromotions();
     if (view === 'reports') return <AdminReportsScreen data={data} styles={s} notice={notice} />;
     if (view === 'audit') return <AdminAuditScreen data={data} styles={s} onNavigate={setView} />;
     if (view === 'finance') return <AdminFinanceScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
     if (view === 'boletos') return <BoletosScreen data={data} user={user} onConfirmPayment={confirmPix} styles={s} />;
     if (view === 'withdrawals') return <AdminWithdrawalsScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
-    if (view === 'plans') return <AdminPlansScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
     if (view === 'users') return <AdminUsersScreen data={data} styles={s} providerFeeDrafts={providerFeeDrafts} setProviderFeeDrafts={setProviderFeeDrafts} serviceFeeDrafts={serviceFeeDrafts} setServiceFeeDrafts={setServiceFeeDrafts} signed={signed} notice={notice} loadData={loadData} />;
     if (view === 'categories') return <AdminCategoriesScreen data={data} styles={s} signed={signed} notice={notice} loadData={loadData} />;
     if (view === 'settings') return AdminSettings();
@@ -884,38 +981,6 @@ export default function App() {
           <Info label="Pago" value={`${String(payments.paid || 0)} pedidos - ${brl(payments.paid_amount)}`} />
           <Info label="Pendente" value={`${String(payments.pending || 0)} pedidos - ${brl(payments.pending_amount)}`} />
         </Card>
-      </View>
-    );
-  }
-
-  function AdminSystemHealth() {
-    const health = data.systemHealth || {};
-    const queues = health.queues || {};
-    const security24h = health.security24h || {};
-    const integrations = health.integrations || {};
-    const uptime = Number(health.application?.uptimeSeconds || 0);
-    const uptimeLabel = uptime >= 86400
-      ? `${Math.floor(uptime / 86400)}d ${Math.floor((uptime % 86400) / 3600)}h`
-      : uptime >= 3600
-        ? `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}min`
-        : `${Math.floor(uptime / 60)}min`;
-
-    return (
-      <View style={s.stack}>
-        <Title title="Saúde do sistema" subtitle="Diagnóstico da infraestrutura e das filas operacionais." />
-        <Card>
-          <View style={s.cardHead}><View style={s.fill}><Text style={s.cardTitle}>Plataforma operacional</Text><Text style={s.muted}>Atualizado em {when(health.generatedAt)}</Text></View><Badge tone="success">ATIVO</Badge></View>
-        </Card>
-        <View style={s.metricGrid}>
-          <Metric label="API ativa" value={uptimeLabel} />
-          <Metric label="Memória" value={`${Number(health.application?.memoryMb || 0)} MB`} />
-          <Metric label="Sessões" value={String(health.sessions?.active || 0)} />
-          <Metric label="Migrações" value={String(health.migrations?.applied || 0)} tone="success" />
-        </View>
-        <Card><Text style={s.cardTitle}>Infraestrutura</Text><Info label="Banco" value={valueOr(health.database?.database_name)} /><Info label="Versão SQL" value={valueOr(health.database?.version)} /><Info label="TLS do banco" value={health.database?.tls_enabled ? (health.database?.tls_verify_certificate ? 'Ativo e verificado' : 'Ativo sem verificar certificado') : 'Desativado'} /><Info label="Node.js" value={valueOr(health.application?.nodeVersion)} /><Info label="Última migração" value={when(health.migrations?.last_applied_at)} /></Card>
-        <Card><Text style={s.cardTitle}>Segurança nas últimas 24h</Text><Info label="Alertas" value={String(security24h.alerts || 0)} /><Info label="Avisos" value={String(security24h.warnings || 0)} /><Info label="Eventos" value={String(security24h.total || 0)} /></Card>
-        <Card><Text style={s.cardTitle}>Filas operacionais</Text><Info label="Atendimentos ativos" value={String(queues.active_requests || 0)} /><Info label="Pagamentos pendentes" value={String(queues.pending_payments || 0)} /><Info label="Chamados abertos" value={String(queues.open_tickets || 0)} /><Info label="Saques / verificações" value={`${String(queues.pending_withdrawals || 0)} / ${String(queues.pending_verifications || 0)}`} /></Card>
-        <Card><Text style={s.cardTitle}>Integrações</Text><Info label="Pagamentos" value={valueOr(integrations.payment_provider, 'DEMO')} /><Info label="Email" value={valueOr(integrations.email_provider, 'DISABLED')} /><Info label="Push" value={valueOr(integrations.push_provider, 'DISABLED')} /></Card>
       </View>
     );
   }
@@ -971,15 +1036,44 @@ export default function App() {
     );
   }
 
-  function AdminSimulator() {
-    const summary = data.planSummary || {};
+  function AdminSimulator({ projection, onProjectionChange }) {
     const overview = data.overview || {};
-    const currentMrr = Number(summary.totals?.monthly_recurring_revenue || 0);
+    const currentRevenue = Number(overview.requests?.platform_revenue || 0);
     const gross = Number(overview.requests?.gross_volume || 0);
-    const projectedProviders = 5;
-    const projectedClients = 20;
-    const extraMrr = projectedProviders * 79.9 + projectedClients * 19.9;
-    return <View style={s.stack}><Title title="Simulador" subtitle="Projecao rapida de crescimento comercial." /><View style={s.metricGrid}><Metric label="MRR atual" value={brl(currentMrr)} /><Metric label="MRR projetado" value={brl(currentMrr + extraMrr)} tone="success" /><Metric label="Volume atual" value={brl(gross)} /><Metric label="Novos assinantes" value={String(projectedProviders + projectedClients)} /></View><Card><Text style={s.cardTitle}>Cenario padrao</Text><Text style={s.body}>Considera 5 novos prestadores no plano médio de R$ 79,90 e 20 clientes pagos no plano médio de R$ 19,90.</Text><Info label="Incremento mensal" value={brl(extraMrr)} /></Card></View>;
+    const parseAmount = (value) => {
+      const parsed = Number(String(value).replace(',', '.'));
+      return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    };
+    const simulatedServices = Math.floor(parseAmount(projection.services));
+    const averageTicket = parseAmount(projection.averageTicket);
+    const feeRate = Math.min(100, parseAmount(projection.serviceFeeRate));
+    const extraRevenue = simulatedServices * averageTicket * (feeRate / 100);
+    const updateProjection = (field, value) => onProjectionChange((current) => ({ ...current, [field]: value }));
+    return (
+      <View style={s.stack}>
+        <Title title="Simulador" subtitle="Projete a receita gerada pelas taxas dos serviços." />
+        <Card>
+          <Text style={s.cardTitle}>Parâmetros do cenário</Text>
+          <Field label="Serviços adicionais" value={projection.services} onChangeText={(value) => updateProjection('services', value)} keyboardType="number-pad" />
+          <View style={s.twoCols}>
+            <Field label="Ticket médio (R$)" value={projection.averageTicket} onChangeText={(value) => updateProjection('averageTicket', value)} keyboardType="decimal-pad" />
+            <Field label="Taxa média (%)" value={projection.serviceFeeRate} onChangeText={(value) => updateProjection('serviceFeeRate', value)} keyboardType="decimal-pad" />
+          </View>
+        </Card>
+        <View style={s.metricGrid}>
+          <Metric label="Taxas atuais" value={brl(currentRevenue)} />
+          <Metric label="Taxas projetadas" value={brl(currentRevenue + extraRevenue)} tone="success" />
+          <Metric label="Volume atual" value={brl(gross)} />
+          <Metric label="Serviços simulados" value={String(simulatedServices)} />
+        </View>
+        <Card>
+          <Text style={s.cardTitle}>Resultado do cenário</Text>
+          <Text style={s.body}>Com {simulatedServices} serviços adicionais, ticket médio de {brl(averageTicket)} e taxa de {feeRate}%.</Text>
+          <Info label="Volume adicional" value={brl(simulatedServices * averageTicket)} />
+          <Info label="Incremento estimado em taxas" value={brl(extraRevenue)} />
+        </Card>
+      </View>
+    );
   }
 
   function AdminOperations() {
@@ -1099,8 +1193,47 @@ export default function App() {
   }
 
   if (!sessionReady) {
-    return <SafeAreaProvider><SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, s.sessionLoader]}><StatusBar translucent={false} backgroundColor={c.bg} barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} /><ActivityIndicator size="large" color={c.primary} /><Text style={s.muted}>Protegendo sua sessão...</Text></SafeAreaView></SafeAreaProvider>;
+    return <SafeAreaProvider><SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, s.sessionLoader]}><StatusBar translucent={false} backgroundColor={c.bg} barStyle="light-content" /><ActivityIndicator size="large" color={c.primary} /><Text style={s.muted}>Protegendo sua sessão...</Text></SafeAreaView></SafeAreaProvider>;
   }
 
-  return <MobileUiProvider styles={s} colors={c}><SafeAreaProvider><SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, { backgroundColor: c.bg }]}><StatusBar translucent={false} backgroundColor={c.bg} barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />{user && token ? <Shell /> : <LoginScreen authMode={authMode} setAuthMode={setAuthMode} authRole={authRole} setAuthRole={setAuthRole} auth={auth} setAuth={setAuth} twoFactorRequired={twoFactorRequired} login={login} requestPasswordReset={requestPasswordReset} loading={loading} message={message} theme={theme} setTheme={setTheme} styles={s} demoAccessEnabled={demoAccessEnabled} demoAccounts={demoAccounts} />}</SafeAreaView></SafeAreaProvider></MobileUiProvider>;
+  return (
+    <MobileUiProvider styles={s} colors={c}>
+      <SafeAreaProvider>
+        <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[s.safe, { backgroundColor: c.bg }]}>
+          <StatusBar translucent={false} backgroundColor={c.bg} barStyle="light-content" />
+          {user && token
+            ? renderShell()
+            : <LoginScreen authMode={authMode} setAuthMode={setAuthMode} authRole={authRole} setAuthRole={setAuthRole} auth={auth} setAuth={setAuth} twoFactorRequired={twoFactorRequired} login={login} requestPasswordReset={requestPasswordReset} loading={loading} message={message} styles={s} demoAccessEnabled={demoAccessEnabled} demoAccounts={demoAccounts} onDeveloperLogoPress={handleDeveloperLogoPress} />}
+          <Modal
+            visible={developerInfoVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setDeveloperInfoVisible(false)}
+            accessibilityViewIsModal
+          >
+            <View style={s.developerBackdrop}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Fechar informações do desenvolvedor"
+                onPress={() => setDeveloperInfoVisible(false)}
+                style={s.developerBackdropDismiss}
+              />
+              <View style={s.developerDialog} accessibilityLabel="Informações sobre o desenvolvedor">
+                <Text style={s.developerEyebrow}>Por trás da plataforma</Text>
+                <Text style={s.developerName}>João Henrique</Text>
+                <Text style={s.developerDescription}>Responsável técnico pelo projeto e pelo desenvolvimento da plataforma.</Text>
+                <Text style={s.developerSectionTitle}>Formação técnica</Text>
+                <View style={s.developerEducationList}>
+                  <Text style={s.developerEducation}>Técnico em Desenvolvimento de Sistemas</Text>
+                  <Text style={s.developerEducation}>Técnico em Informática para Internet</Text>
+                  <Text style={s.developerEducation}>Técnico em Redes de Computadores</Text>
+                </View>
+                <Button variant="primary" onPress={() => setDeveloperInfoVisible(false)}>Fechar</Button>
+              </View>
+            </View>
+          </Modal>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </MobileUiProvider>
+  );
 }

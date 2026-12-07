@@ -20,6 +20,11 @@ async function resolveDatabaseHost(host) {
     systemResolutionError = error;
   }
 
+  if (isUsableAddress(config.dbFallbackHost)) {
+    console.warn(`DNS local indisponível para ${host}; usando IP de contingência configurado (${config.dbFallbackHost}).`);
+    return config.dbFallbackHost;
+  }
+
   if (!config.dbDnsServers.length) throw systemResolutionError;
 
   try {
@@ -35,7 +40,7 @@ async function resolveDatabaseHost(host) {
     console.warn(`DNS local indisponível para ${host}; usando resolução de contingência (${address}).`);
     return address;
   } catch (fallbackError) {
-    const error = new Error(`Não foi possível resolver o host do banco ${host}. Verifique DB_HOST, a conexão de rede e DB_DNS_SERVERS.`);
+    const error = new Error(`Não foi possível resolver o host do banco ${host}. Verifique DB_HOST, a conexão de rede, DB_DNS_SERVERS e DB_FALLBACK_HOST.`);
     error.cause = fallbackError;
     throw error;
   }

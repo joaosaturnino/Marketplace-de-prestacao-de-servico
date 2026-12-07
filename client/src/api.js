@@ -2,7 +2,7 @@ import { createRequestId, messageWithRequestReference } from './utils/requestId.
 
 const fallbackHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const fallbackProtocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
-const API_URL = import.meta.env.VITE_API_URL || `${fallbackProtocol}//${fallbackHost}:3333/api`;
+export const API_URL = import.meta.env.VITE_API_URL || `${fallbackProtocol}//${fallbackHost}:3333/api`;
 
 if (typeof window !== 'undefined' && window.location.protocol === 'https:' && !API_URL.startsWith('https://')) {
   throw new Error('A API web deve usar HTTPS quando a aplicação estiver em HTTPS.');
@@ -55,10 +55,10 @@ export async function api(path, options = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError') {
-      throw new ApiError('A solicitação demorou mais que o esperado. Tente novamente.', 408, error, null, requestId);
+      throw new ApiError('A conexão está demorando mais que o esperado. Tente novamente em alguns instantes.', 408, error, null, requestId);
     }
 
-    throw new ApiError('Não foi possível conectar à API. Verifique se o servidor está em execução.', 0, error, null, requestId);
+    throw new ApiError('Estamos com dificuldade para acessar o sistema agora. Tente novamente em alguns instantes.', 0, error, null, requestId);
   } finally {
     window.clearTimeout(timeout);
     externalSignal?.removeEventListener('abort', abortFromExternalSignal);

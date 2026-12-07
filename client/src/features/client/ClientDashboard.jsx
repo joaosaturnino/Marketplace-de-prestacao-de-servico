@@ -6,6 +6,7 @@ import {
   ClipboardList,
   CreditCard,
   LayoutDashboard,
+  MapPin,
   MessageSquareText,
   ReceiptText,
   Search,
@@ -17,11 +18,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { DashboardSkeleton } from '../../components/DashboardSkeleton.jsx';
 import { DashboardPageHeader, MessageBanner, MetricGrid } from '../../components/DashboardPrimitives.jsx';
+import { RoleOnboardingGuide } from '../../components/RoleOnboardingGuide.jsx';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh.js';
 import { ServiceRequestModal } from '../payments/ServiceRequestModal.jsx';
 import { SupportDashboard } from '../support/SupportDashboard.jsx';
 import { SystemAlertsDashboard } from '../shared/SystemAlertsDashboard.jsx';
 import { BoletoDashboard, ClientPaymentsDashboard } from './ClientBillingDashboards.jsx';
-import { ClientPlansDashboard } from './ClientPlansDashboard.jsx';
 import { ClientAgendaDashboard, ClientBudgetDashboard, ClientOverviewDashboard, ClientRoutineDashboard } from './ClientPlanningDashboards.jsx';
 import { ClientRequestsDashboard, ConversationModal, DeleteRequestModal } from './ClientRequestsDashboard.jsx';
 import { uniqueById } from '../../utils/collections.js';
@@ -30,13 +32,13 @@ import { buildPartialLoadMessage, hasResource, loadResourceGroup } from '../../u
 import { readJsonStorage } from '../../utils/storage.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const servicePageSize = 12;
 
 export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }) {
   const [services, setServices] = useState([]);
   const [categories, setCategories] = useState([]);
   const [requests, setRequests] = useState([]);
-  const [planInfo, setPlanInfo] = useState({ plans: [], subscription: null, usage: { requests_count: 0 } });
-  const [filters, setFilters] = useState({ search: '', categoryId: '', maxPrice: '', verifiedOnly: false });
+  const [filters, setFilters] = useState({ search: '', categoryId: '', maxPrice: '', verifiedOnly: false, scheduledAt: '', city: '', minimumRating: '' });
   const [selected, setSelected] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
   const [conversation, setConversation] = useState({ request: null, messages: [], text: '', loading: false });
@@ -58,21 +60,22 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
   const [favoriteServiceIds, setFavoriteServiceIds] = useState(() => readJsonStorage('favoriteServices', []));
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [serviceSort, setServiceSort] = useState('RELEVANCIA');
+  const [serviceLimit, setServiceLimit] = useState(servicePageSize);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   async function load() {
     const params = new URLSearchParams();
     if (filters.search) params.set('search', filters.search);
     if (filters.categoryId) params.set('categoryId', filters.categoryId);
+    if (filters.scheduledAt) params.set('scheduledAt', filters.scheduledAt);
     const { data, failures } = await loadResourceGroup([
       { key: 'services', label: 'serviços', request: api(`/services?${params.toString()}`) },
       { key: 'categories', label: 'categorias', request: api('/categories') },
-      { key: 'requests', label: 'solicitações', request: api('/requests/mine') },
-      { key: 'plans', label: 'planos', request: api('/plans/mine') }
+      { key: 'requests', label: 'solicitações', request: api('/requests/mine') }
     ]);
     if (hasResource(data, 'services')) setServices(data.services);
     if (hasResource(data, 'categories')) setCategories(data.categories);
     if (hasResource(data, 'requests')) setRequests(uniqueById(data.requests));
-    if (hasResource(data, 'plans')) setPlanInfo(data.plans);
     if (failures.length) setMessage(buildPartialLoadMessage(failures));
     setLastUpdated(new Date());
   }
@@ -89,6 +92,12 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
     }
   }
 
+  useAutoRefresh({
+    enabled: !initialLoading,
+    onRefresh: load,
+    onError: (error) => setMessage(error.message)
+  });
+
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       load()
@@ -96,7 +105,11 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
         .finally(() => setInitialLoading(false));
     }, 250);
     return () => window.clearTimeout(timeout);
-  }, [filters.search, filters.categoryId]);
+  }, [filters.search, filters.categoryId, filters.scheduledAt]);
+
+  useEffect(() => {
+    setServiceLimit(servicePageSize);
+  }, [filters.search, filters.categoryId, filters.maxPrice, filters.verifiedOnly, filters.scheduledAt, filters.city, filters.minimumRating, serviceSort, showFavoritesOnly]);
 
   async function search(event) {
     event.preventDefault();
@@ -210,12 +223,6 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
     }
   }
 
-  async function refreshPlans() {
-    const planRows = await api('/plans/mine');
-    setPlanInfo(planRows);
-    await load();
-  }
-
   async function submitReview(requestId, rating, comment) {
     setMessage('');
 
@@ -300,7 +307,6 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
   const metrics = [
     { label: 'Serviços ativos', value: services.length, detail: 'disponíveis para contratar', icon: BriefcaseBusiness },
     { label: 'Minhas solicitações', value: requests.length, detail: 'no histórico da conta', icon: ClipboardList },
-    { label: 'Plano atual', value: planInfo.subscription?.name || 'Cliente Gratuito', detail: 'nível de contratação', icon: ShieldCheck },
     {
       label: 'Em andamento',
       value: requests.filter((request) => ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(request.status)).length,
@@ -314,7 +320,9 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
       ? services.filter((service) => favoriteServiceIds.includes(service.id))
       : services)
       .filter((service) => !filters.maxPrice || Number(service.price || 0) <= Number(filters.maxPrice))
-      .filter((service) => !filters.verifiedOnly || Boolean(service.is_verified));
+      .filter((service) => !filters.verifiedOnly || Boolean(service.is_verified))
+      .filter((service) => !filters.city.trim() || `${service.city || ''} ${service.state || ''}`.toLocaleLowerCase('pt-BR').includes(filters.city.trim().toLocaleLowerCase('pt-BR')))
+      .filter((service) => !filters.minimumRating || Number(service.rating || 0) >= Number(filters.minimumRating));
 
     return [...filtered].sort((a, b) => {
       if (serviceSort === 'PRECO_ASC') return Number(a.price || 0) - Number(b.price || 0);
@@ -322,12 +330,13 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
       if (serviceSort === 'AVALIACAO') return Number(b.rating || 0) - Number(a.rating || 0);
       return Number(b.is_verified || 0) - Number(a.is_verified || 0);
     });
-  }, [favoriteServiceIds, filters.maxPrice, filters.verifiedOnly, serviceSort, services, showFavoritesOnly]);
+  }, [favoriteServiceIds, filters.city, filters.maxPrice, filters.minimumRating, filters.verifiedOnly, serviceSort, services, showFavoritesOnly]);
+  const displayedServices = visibleServices.slice(0, serviceLimit);
   const headers = {
     overview: {
       eyebrow: 'Central do cliente',
       title: 'Seu painel de contratações',
-      description: 'Veja próximos atendimentos, pendências financeiras, plano atual e atalhos para contratar com rapidez.',
+      description: 'Veja próximos atendimentos, pendências financeiras e atalhos para contratar com rapidez.',
       icon: LayoutDashboard
     },
     alerts: {
@@ -384,12 +393,6 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
       description: 'Copie a linha digitável e acompanhe as datas de vencimento dos seus boletos.',
       icon: ReceiptText
     },
-    plans: {
-      eyebrow: 'Planos do cliente',
-      title: 'Escolha como quer contratar',
-      description: 'O plano do cliente controla o limite mensal de solicitações e o nível de atendimento.',
-      icon: ShieldCheck
-    }
   };
   const header = headers[view] || headers.services;
   const HeaderIcon = header.icon;
@@ -413,17 +416,21 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
       <MessageBanner message={message} />
 
       {view === 'overview' && (
-        <ClientOverviewDashboard
-          requests={requests}
-          services={services}
-          planInfo={planInfo}
-          favoriteServiceIds={favoriteServiceIds}
-          onNavigate={onNavigate}
-        />
+        <>
+          {!onboardingDismissed && (
+            <RoleOnboardingGuide role="CLIENTE" onNavigate={onNavigate} onDismiss={() => setOnboardingDismissed(true)} />
+          )}
+          <ClientOverviewDashboard
+            requests={requests}
+            services={services}
+            favoriteServiceIds={favoriteServiceIds}
+            onNavigate={onNavigate}
+          />
+        </>
       )}
 
       {view === 'alerts' && (
-        <SystemAlertsDashboard role="CLIENTE" requests={requests} planInfo={planInfo} onNavigate={onNavigate} />
+        <SystemAlertsDashboard role="CLIENTE" requests={requests} onNavigate={onNavigate} />
       )}
 
       {view === 'support' && (
@@ -431,11 +438,11 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
       )}
 
       {view === 'routine' && (
-        <ClientRoutineDashboard requests={requests} planInfo={planInfo} onNavigate={onNavigate} />
+        <ClientRoutineDashboard requests={requests} onNavigate={onNavigate} />
       )}
 
       {view === 'budget' && (
-        <ClientBudgetDashboard requests={requests} planInfo={planInfo} onNavigate={onNavigate} />
+        <ClientBudgetDashboard requests={requests} onNavigate={onNavigate} />
       )}
 
       {view === 'agenda' && (
@@ -465,6 +472,15 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
               value={filters.maxPrice}
               onChange={(event) => setFilters((current) => ({ ...current, maxPrice: event.target.value }))}
             />
+            <label>
+              Disponível em
+              <input
+                type="datetime-local"
+                min={new Date(Date.now() + 30 * 60 * 1000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)}
+                value={filters.scheduledAt}
+                onChange={(event) => setFilters((current) => ({ ...current, scheduledAt: event.target.value }))}
+              />
+            </label>
             <button className="primary" type="submit">Atualizar</button>
           </form>
           <div className="quick-filter-row" role="group" aria-label="Filtros rápidos de serviços">
@@ -483,17 +499,34 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
                 <option value="AVALIACAO">Melhor avaliação</option>
               </select>
             </label>
-            {(filters.search || filters.categoryId || filters.maxPrice || filters.verifiedOnly || showFavoritesOnly) && (
-              <button type="button" onClick={() => { setFilters({ search: '', categoryId: '', maxPrice: '', verifiedOnly: false }); setShowFavoritesOnly(false); }}>
+            <label className="quick-location-filter">
+              <MapPin size={16} aria-hidden="true" />
+              <input aria-label="Filtrar por cidade ou estado" placeholder="Cidade ou UF" value={filters.city} onChange={(event) => setFilters((current) => ({ ...current, city: event.target.value }))} />
+            </label>
+            <label className="quick-sort-control">
+              Nota mínima
+              <select aria-label="Nota mínima dos prestadores" value={filters.minimumRating} onChange={(event) => setFilters((current) => ({ ...current, minimumRating: event.target.value }))}>
+                <option value="">Qualquer nota</option>
+                <option value="3">3 ou mais</option>
+                <option value="4">4 ou mais</option>
+                <option value="4.5">4,5 ou mais</option>
+              </select>
+            </label>
+            {(filters.search || filters.categoryId || filters.maxPrice || filters.verifiedOnly || filters.scheduledAt || filters.city || filters.minimumRating || showFavoritesOnly) && (
+              <button type="button" onClick={() => { setFilters({ search: '', categoryId: '', maxPrice: '', verifiedOnly: false, scheduledAt: '', city: '', minimumRating: '' }); setShowFavoritesOnly(false); }}>
                 Limpar filtros
               </button>
             )}
           </div>
 
+          <div className="service-results-meta" aria-live="polite">
+            <span>{visibleServices.length} serviço(s) encontrado(s)</span>
+            {visibleServices.length > serviceLimit ? <span>Mostrando {Math.min(serviceLimit, visibleServices.length)} de {visibleServices.length}</span> : null}
+          </div>
           <section className="grid cards">
             {visibleServices.length === 0 ? (
               <div className="empty">Nenhum serviço encontrado com os filtros atuais.</div>
-            ) : visibleServices.map((service) => {
+            ) : displayedServices.map((service) => {
               const isFavorite = favoriteServiceIds.includes(service.id);
               return (
               <article className="card" key={service.id}>
@@ -524,6 +557,11 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
               );
             })}
           </section>
+          {visibleServices.length > serviceLimit && (
+            <button className="load-more-button" type="button" onClick={() => setServiceLimit((current) => current + servicePageSize)}>
+              Carregar mais serviços
+            </button>
+          )}
         </>
       )}
 
@@ -542,11 +580,7 @@ export function ClientDashboard({ view, onNavigate, enableDemoPayments = false }
       )}
 
       {view === 'boletos' && (
-        <BoletoDashboard requests={requests} billings={planInfo.billings} onConfirmPayment={enableDemoPayments ? confirmPixPayment : undefined} enableDemoPayments={enableDemoPayments} />
-      )}
-
-      {view === 'plans' && (
-        <ClientPlansDashboard planInfo={planInfo} onChanged={refreshPlans} />
+        <BoletoDashboard requests={requests} onConfirmPayment={enableDemoPayments ? confirmPixPayment : undefined} enableDemoPayments={enableDemoPayments} />
       )}
 
       <ServiceRequestModal

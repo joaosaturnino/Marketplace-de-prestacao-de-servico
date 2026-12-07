@@ -32,7 +32,7 @@ async function sendWithResend({ to, subject, text }) {
       to: [to],
       subject,
       text,
-      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#17212b"><h2>${escapeHtml(subject)}</h2><p>${escapeHtml(text)}</p><p style="color:#687684">Pra Já · serviços certos, sem espera</p></div>`
+      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#17212b"><h2>${escapeHtml(subject)}</h2><p>${escapeHtml(text)}</p><p style="color:#687684">É pra já · serviços certos, sem espera</p></div>`
     })
   });
   if (!response.ok) throw new Error(`Resend respondeu com status ${response.status}.`);
@@ -53,7 +53,7 @@ async function sendWithSmtp({ to, subject, text }) {
     to,
     subject,
     text,
-    html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#17212b"><h2>${escapeHtml(subject)}</h2><p>${escapeHtml(text)}</p><p style="color:#687684">Pra Já · serviços certos, sem espera</p></div>`
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#17212b"><h2>${escapeHtml(subject)}</h2><p>${escapeHtml(text)}</p><p style="color:#687684">É pra já · serviços certos, sem espera</p></div>`
   });
   return true;
 }

@@ -83,7 +83,7 @@ http://localhost:4173/#reports
 O título da aba também muda conforme a tela aberta, por exemplo:
 
 ```txt
-Relatórios | Pra Já
+Relatórios | É pra já
 ```
 
 ## Identificação do usuário
@@ -97,7 +97,7 @@ O cabeçalho exibe:
 
 Isso ajuda a saber rapidamente se a sessão atual é de cliente, prestador ou administrador.
 
-Na administração, a tela **Usuários** permite definir uma taxa percentual padrão para cada prestador e exceções específicas por serviço. O cartão mostra os tipos de serviço cadastrados, a taxa do plano e a taxa efetivamente aplicada. A taxa específica do serviço tem prioridade sobre a taxa padrão do prestador, seguida pela taxa do plano e pela taxa padrão da plataforma.
+Na administração, a tela **Taxas de serviços** reúne a taxa padrão da plataforma, as taxas por categoria e prestador e as exceções específicas por serviço. Ao salvar uma exceção, ela também é aplicada a serviços da mesma categoria com nomes pelo menos 80% semelhantes; remover uma exceção afeta apenas o serviço selecionado. A prioridade é: taxa específica do serviço, taxa da categoria, taxa do prestador e taxa padrão da plataforma.
 
 ## Telas por perfil
 

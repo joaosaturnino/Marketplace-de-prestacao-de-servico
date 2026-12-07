@@ -2,6 +2,8 @@ import { MessageSquareText, Star, Trash2, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
 import { formatCell } from '../../components/DataTable.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
+import { RequestJourney } from '../../components/RequestJourney.jsx';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -36,11 +38,12 @@ export function ClientRequestsDashboard({ requests, onSubmitReview, onCancelRequ
         </div>
       </div>
 
-      <div className="finance-table">
-        {visibleRequests.length === 0 ? (
-          <div className="empty">Nenhuma solicitação encontrada.</div>
-        ) : (
-          visibleRequests.map((request) => (
+      <PaginatedList
+        items={visibleRequests}
+        className="finance-table"
+        label="Paginação das solicitações"
+        emptyContent={<div className="empty">Nenhuma solicitação encontrada.</div>}
+        renderItem={(request) => (
             <article className="finance-row request-history-row" key={request.id}>
               <div className="finance-row-main">
                 <strong>{request.service_title}</strong>
@@ -66,6 +69,7 @@ export function ClientRequestsDashboard({ requests, onSubmitReview, onCancelRequ
                   <strong>{currency.format(request.total_amount || 0)}</strong>
                 </div>
               </div>
+              <RequestJourney request={request} role="CLIENTE" />
               <div className="finance-actions">
                 <button type="button" onClick={() => onOpenConversation(request)}>
                   <MessageSquareText size={16} /> Conversar
@@ -111,9 +115,8 @@ export function ClientRequestsDashboard({ requests, onSubmitReview, onCancelRequ
                 </form>
               )}
             </article>
-          ))
         )}
-      </div>
+      />
     </section>
   );
 }
@@ -133,27 +136,25 @@ export function ConversationModal({ conversation, setConversation, onSubmit, cur
           <StatusBadge value={request.status} />
         </div>
 
-        <div className="conversation-log">
-          {conversation.loading && conversation.messages.length === 0 ? (
-            <div className="empty compact">Carregando conversa...</div>
-          ) : conversation.messages.length === 0 ? (
-            <div className="empty compact">Nenhuma mensagem ainda.</div>
-          ) : (
-            conversation.messages.map((message) => {
-              const isOwn = message.sender_role === currentRole;
-
-              return (
-                <div className={`message-bubble ${isOwn ? 'own' : ''}`} key={message.id}>
-                  <div>
-                    <strong>{message.sender_name}</strong>
-                    <small>{formatCell('created_at', message.created_at)}</small>
-                  </div>
-                  <p>{message.message}</p>
+        <PaginatedList
+          items={conversation.messages}
+          className="conversation-log"
+          label="Paginação das mensagens da solicitação"
+          initialPage="last"
+          emptyContent={<div className="empty compact">{conversation.loading ? 'Carregando conversa...' : 'Nenhuma mensagem ainda.'}</div>}
+          renderItem={(message) => {
+            const isOwn = message.sender_role === currentRole;
+            return (
+              <div className={`message-bubble ${isOwn ? 'own' : ''}`} key={message.id}>
+                <div>
+                  <strong>{message.sender_name}</strong>
+                  <small>{formatCell('created_at', message.created_at)}</small>
                 </div>
-              );
-            })
-          )}
-        </div>
+                <p>{message.message}</p>
+              </div>
+            );
+          }}
+        />
 
         <label>
           Mensagem

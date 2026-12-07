@@ -1,28 +1,26 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Chip, Empty, Info, Metric, Stat, Title } from '../../components/ui';
 import { brl, labelStatus, payLabel, when } from '../../formatters.mjs';
 
 export function ClientOverviewScreen({ data, favoriteIds, onNavigate, styles: s }) {
     const requests = data.requests || [];
     const services = data.services || [];
-    const planInfo = data.plans || {};
     const active = requests.filter((item) => ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(item.status));
     const pending = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE');
     const next = active.filter((item) => item.scheduled_at && new Date(item.scheduled_at).getTime() >= Date.now()).sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at))[0];
     const recommended = [...services].sort((a, b) => Number(b.is_verified || 0) - Number(a.is_verified || 0) || Number(b.rating || 0) - Number(a.rating || 0)).slice(0, 3);
-    return <View style={s.stack}><Title title="Resumo do cliente" subtitle="Atalhos, pendências e próximas contratações." /><View style={s.metricGrid}><Metric label="Em andamento" value={String(active.length)} /><Metric label="Pendências" value={String(pending.length)} tone={pending.length ? 'warning' : 'success'} /><Metric label="Favoritos" value={String(favoriteIds.length)} /><Metric label="Plano" value={planInfo.subscription?.name || 'Gratuito'} /></View><Card><Text style={s.cardTitle}>{next ? 'Próximo atendimento' : 'Próximo passo'}</Text><Text style={s.body}>{next ? `${next.service_title} com ${next.provider_name}` : 'Busque um serviço, salve favoritos e acompanhe tudo pelo celular.'}</Text>{next ? <Info label="Quando" value={when(next.scheduled_at)} /> : null}<View style={s.actions}><Button variant="primary" onPress={() => onNavigate('services')}>Buscar</Button><Button variant="soft" onPress={() => onNavigate(active.length ? 'requests' : 'plans')}>{active.length ? 'Solicitações' : 'Planos'}</Button></View></Card><Text style={s.sectionTitle}>Recomendados</Text>{recommended.length ? recommended.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.provider_name} - {brl(item.price)}</Text>{item.is_verified ? <Badge tone="success">Verificado</Badge> : null}</Card>) : <Empty text="Nenhuma recomendação disponível." />}</View>;
+    return <View style={s.stack}><Title title="Resumo do cliente" subtitle="Atalhos, pendências e próximas contratações." /><View style={s.metricGrid}><Metric label="Em andamento" value={String(active.length)} /><Metric label="Pendências" value={String(pending.length)} tone={pending.length ? 'warning' : 'success'} /><Metric label="Favoritos" value={String(favoriteIds.length)} /></View><Card><Text style={s.cardTitle}>{next ? 'Próximo atendimento' : 'Próximo passo'}</Text><Text style={s.body}>{next ? `${next.service_title} com ${next.provider_name}` : 'Busque um serviço, salve favoritos e acompanhe tudo pelo celular.'}</Text>{next ? <Info label="Quando" value={when(next.scheduled_at)} /> : null}<View style={s.actions}><Button variant="primary" onPress={() => onNavigate('services')}>Buscar</Button><Button variant="soft" onPress={() => onNavigate(active.length ? 'requests' : 'services')}>{active.length ? 'Solicitações' : 'Explorar serviços'}</Button></View></Card><Text style={s.sectionTitle}>Recomendados</Text>{recommended.length ? recommended.map((item) => <Card key={item.id}><Text style={s.cardTitle}>{item.title}</Text><Text style={s.muted}>{item.provider_name} - {brl(item.price)}</Text>{item.is_verified ? <Badge tone="success">Verificado</Badge> : null}</Card>) : <Empty text="Nenhuma recomendação disponível." />}</View>;
   }
 
 export function ClientRoutineScreen({ data, favoriteIds, onNavigate, styles: s }) {
     const requests = data.requests || [];
-    const plans = data.plans || {};
     const pendingPayments = requests.filter((item) => (item.payment_status || 'PENDENTE') === 'PENDENTE').length;
-    const billings = (plans.billings || []).filter((item) => item.status === 'PENDENTE').length;
     const reviews = requests.filter((item) => item.status === 'CONCLUIDO' && !item.review_rating).length;
     const tasks = [
       ['Perfil atualizado', 'Mantenha telefone e endereço revisados.', 'profile'],
-      ['Pagamentos e boletos', `${pendingPayments + billings} pendência(s) financeira(s).`, 'boletos'],
+      ['Pagamentos e boletos', `${pendingPayments} pendência(s) financeira(s).`, 'boletos'],
       ['Avaliações', `${reviews} atendimento(s) podem receber avaliação.`, 'requests'],
       ['Favoritos', `${favoriteIds.length} serviço(s) salvo(s).`, 'services']
     ];

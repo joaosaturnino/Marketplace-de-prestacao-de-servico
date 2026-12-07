@@ -2,6 +2,8 @@ import { AlertTriangle, CalendarClock, Check, Clock3, Scale, X } from 'lucide-re
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { DashboardPageHeader, MessageBanner, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
+import { RequestJourney } from '../../components/RequestJourney.jsx';
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -103,9 +105,12 @@ export function OperationsCenter({ user }) {
           </div>
         </div>
 
-        <div className="operations-list">
-          {!loading && visibleRows.length === 0 && <div className="empty">Nenhum atendimento corresponde a este filtro.</div>}
-          {visibleRows.map((row) => {
+        <PaginatedList
+          items={visibleRows}
+          className="operations-list"
+          label="Paginação do histórico operacional"
+          emptyContent={!loading && <div className="empty">Nenhum atendimento corresponde a este filtro.</div>}
+          renderItem={(row) => {
             const canRespond = row.reschedule_status === 'PENDENTE' && Number(row.proposed_by) !== Number(user.id);
             const canReschedule = user.role !== 'ADMIN' && ['SOLICITADO', 'ACEITO'].includes(row.status);
             const canDispute = user.role !== 'ADMIN' && !['ABERTA', 'EM_ANALISE'].includes(row.dispute_status);
@@ -117,6 +122,7 @@ export function OperationsCenter({ user }) {
                   <p>{user.role === 'CLIENTE' ? row.provider_name : user.role === 'PRESTADOR' ? row.client_name : `${row.client_name} e ${row.provider_name}`}</p>
                   <div className="operation-meta"><StatusBadge value={row.status} /><span>{money.format(Number(row.total_amount || 0))}</span><span>{row.duration_minutes || 60} min</span></div>
                 </div>
+                <RequestJourney request={row} role={user.role} />
 
                 <div className="operation-events">
                   {row.reschedule_id && (
@@ -161,8 +167,8 @@ export function OperationsCenter({ user }) {
                 )}
               </article>
             );
-          })}
-        </div>
+          }}
+        />
       </section>
     </>
   );

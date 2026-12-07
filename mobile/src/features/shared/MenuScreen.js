@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { menuGroups, nav, roles, routeDetails } from '../../navigation';
 import { Badge, Button, RouteIcon, Title } from '../../components/ui';
 

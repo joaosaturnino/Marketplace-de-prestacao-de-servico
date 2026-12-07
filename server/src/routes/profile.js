@@ -194,6 +194,7 @@ router.delete('/', authenticate, async (req, res, next) => {
     await connection.execute('DELETE FROM client_favorite_providers WHERE client_id = ?', [req.user.id]);
     await connection.execute('DELETE FROM provider_portfolio WHERE provider_id = ?', [req.user.id]);
     await connection.execute('DELETE FROM provider_availability WHERE provider_id = ?', [req.user.id]);
+    await connection.execute('DELETE FROM provider_availability_blocks WHERE provider_id = ?', [req.user.id]);
     await connection.execute('DELETE FROM provider_payout_accounts WHERE provider_id = ?', [req.user.id]);
     await connection.execute('DELETE FROM provider_verification_requests WHERE provider_id = ?', [req.user.id]);
     await connection.execute('UPDATE client_profiles SET phone = NULL, city = NULL, state = NULL, address = NULL WHERE user_id = ?', [req.user.id]);

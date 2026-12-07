@@ -1,5 +1,7 @@
 import { CheckCircle2, Copy, Printer, ReceiptText } from 'lucide-react';
 import { useState } from 'react';
+import montserratBold from '@fontsource/montserrat/files/montserrat-latin-700-normal.woff2';
+import montserratRegular from '@fontsource/montserrat/files/montserrat-latin-400-normal.woff2';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -57,11 +59,13 @@ export function PlanBoleto({ payment, title = 'Boleto da assinatura', descriptio
     if (!boleto) return;
     const printWindow = window.open('', '_blank', 'width=760,height=860');
     if (!printWindow) return;
-    printWindow.document.write(`<!doctype html><html><head><title>${title}</title><style>body{margin:0;padding:32px;font-family:Arial,sans-serif;color:#18212f}.print-boleto{max-width:680px;margin:auto;border:1px solid #c5d0da;border-top:5px solid #0f766e;border-radius:10px;padding:24px}h2{margin:10px 0 8px}p{color:#667587;line-height:1.5}.summary{display:flex;gap:12px;margin:24px 0}.summary div{flex:1;padding:14px;border:1px solid #d9e1e8;border-radius:8px;background:#f3f6f8}.label{display:block;color:#667587;font-size:12px;text-transform:uppercase;font-weight:bold;margin-bottom:6px}.line{padding:16px;border:1px dashed #9aa8b6;border-radius:8px;background:#f3f6f8;font:16px monospace;overflow-wrap:anywhere}.code{margin-top:18px;color:#667587;font-size:12px}</style></head><body><div class="print-boleto">${boleto.querySelector('.boleto-head')?.outerHTML || ''}${boleto.querySelector('.boleto-summary')?.outerHTML || ''}${boleto.querySelector('.boleto-line-label')?.outerHTML || ''}${boleto.querySelector('.boleto-line')?.outerHTML || ''}${boleto.querySelector('.boleto-footer')?.outerHTML || ''}</div></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><title>${title}</title><style>@font-face{font-family:Montserrat;src:url('${montserratRegular}') format('woff2');font-weight:400}@font-face{font-family:Montserrat;src:url('${montserratBold}') format('woff2');font-weight:700}body{margin:0;padding:32px;font-family:Montserrat,Arial,sans-serif;color:#18212f}.print-boleto{max-width:680px;margin:auto;border:1px solid #c5d0da;border-top:5px solid #f8a900;border-radius:10px;padding:24px}h2{margin:10px 0 8px}p{color:#667587;line-height:1.5}.summary{display:flex;gap:12px;margin:24px 0}.summary div{flex:1;padding:14px;border:1px solid #d9e1e8;border-radius:8px;background:#f3f6f8}.label{display:block;color:#667587;font-size:12px;text-transform:uppercase;font-weight:bold;margin-bottom:6px}.line{padding:16px;border:1px dashed #9aa8b6;border-radius:8px;background:#f3f6f8;font:16px monospace;overflow-wrap:anywhere}.code{margin-top:18px;color:#667587;font-size:12px}</style></head><body><div class="print-boleto">${boleto.querySelector('.boleto-head')?.outerHTML || ''}${boleto.querySelector('.boleto-summary')?.outerHTML || ''}${boleto.querySelector('.boleto-line-label')?.outerHTML || ''}${boleto.querySelector('.boleto-line')?.outerHTML || ''}${boleto.querySelector('.boleto-footer')?.outerHTML || ''}</div></body></html>`);
     printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
-    printWindow.close();
+    printWindow.document.fonts.ready.then(() => {
+      printWindow.focus();
+      printWindow.print();
+      printWindow.close();
+    });
   }
 
   return (

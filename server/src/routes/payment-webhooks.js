@@ -34,14 +34,14 @@ function readRawBody(req) {
   return req.body.toString('utf8');
 }
 
-async function reserveEvent({ provider, eventId, eventType, payloadHash }) {
-  const result = await query(
+export async function reservePaymentWebhookEvent({ provider, eventId, eventType, payloadHash, queryFn = query }) {
+  const result = await queryFn(
     `INSERT IGNORE INTO payment_webhook_events (provider, event_id, event_type, payload_hash)
     VALUES (?, ?, ?, ?)`,
     [provider, String(eventId), eventType || null, payloadHash]
   );
   if (result.affectedRows > 0) return true;
-  const retry = await query(
+  const retry = await queryFn(
     `UPDATE payment_webhook_events
     SET status = 'RECEBIDO', error_message = NULL, processed_at = NULL, payload_hash = ?
     WHERE provider = ? AND event_id = ? AND status = 'FALHOU'`,
@@ -97,7 +97,7 @@ router.post('/stripe', asyncRoute(async (req, res, next) => {
 
   const event = parseRawJson(rawBody);
   if (!event.id) return res.status(400).json({ message: 'Evento Stripe sem identificador.' });
-  const reserved = await reserveEvent({ provider: 'STRIPE', eventId: event.id, eventType: event.type, payloadHash: hashPayload(rawBody) });
+  const reserved = await reservePaymentWebhookEvent({ provider: 'STRIPE', eventId: event.id, eventType: event.type, payloadHash: hashPayload(rawBody) });
   if (!reserved) return res.status(200).json({ received: true, duplicate: true });
 
   try {
@@ -133,7 +133,7 @@ router.post('/mercado-pago', asyncRoute(async (req, res, next) => {
   }
 
   const eventId = event.id || `${event.type || 'payment'}:${dataId}`;
-  const reserved = await reserveEvent({ provider: 'MERCADO_PAGO', eventId, eventType: event.action || event.type, payloadHash: hashPayload(rawBody) });
+  const reserved = await reservePaymentWebhookEvent({ provider: 'MERCADO_PAGO', eventId, eventType: event.action || event.type, payloadHash: hashPayload(rawBody) });
   if (!reserved) return res.status(200).json({ received: true, duplicate: true });
 
   try {

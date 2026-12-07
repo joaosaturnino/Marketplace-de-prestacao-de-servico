@@ -3,6 +3,14 @@ import { config } from '../config.js';
 import { query } from '../db.js';
 import { touchSession } from '../services/sessions.js';
 
+export function isLegacyTokenInvalidated(payload, passwordChangedAt) {
+  if (payload.sid || !passwordChangedAt) return false;
+
+  const issuedAt = Number(payload.iat || 0) * 1000;
+  const changedAt = new Date(passwordChangedAt).getTime();
+  return Boolean(issuedAt && changedAt && issuedAt < changedAt - 1000);
+}
+
 export async function authenticate(req, res, next) {
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null;
@@ -14,7 +22,7 @@ export async function authenticate(req, res, next) {
   try {
     const payload = jwt.verify(token, config.jwtSecret);
     const users = await query(
-      `SELECT id, name, email, role, status, locked_until, password_changed_at
+      `SELECT id, name, email, role, status, password_changed_at
       FROM users
       WHERE id = ?
       LIMIT 1`,
@@ -26,13 +34,7 @@ export async function authenticate(req, res, next) {
       return res.status(401).json({ message: 'Sessão expirada ou usuário bloqueado.' });
     }
 
-    if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
-      return res.status(423).json({ message: 'Conta temporariamente bloqueada por segurança.' });
-    }
-
-    const issuedAt = Number(payload.iat || 0) * 1000;
-    const passwordChangedAt = user.password_changed_at ? new Date(user.password_changed_at).getTime() : 0;
-    if (issuedAt && passwordChangedAt && issuedAt < passwordChangedAt - 1000) {
+    if (isLegacyTokenInvalidated(payload, user.password_changed_at)) {
       return res.status(401).json({ message: 'Sessão expirada após alteração de senha.' });
     }
 

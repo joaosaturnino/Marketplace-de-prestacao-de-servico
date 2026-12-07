@@ -1,11 +1,11 @@
 {
-  "name": "Pra Já - Serviços certos, sem espera",
-  "short_name": "Pra Já",
+  "name": "É pra já - Serviços para agora",
+  "short_name": "É pra já",
   "description": "Contratação, agenda, pagamentos e gestão de serviços em um só lugar.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f4f7f8",
-  "theme_color": "#087f70",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "pt-BR",
   "categories": ["business", "productivity"],
   "icons": [

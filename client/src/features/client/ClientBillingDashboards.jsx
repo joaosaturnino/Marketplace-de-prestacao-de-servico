@@ -2,6 +2,7 @@ import { ReceiptText } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
 import { formatCell } from '../../components/DataTable.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 import { PlanBoleto } from '../payments/PlanBoleto.jsx';
 import { formatPaymentMethod, isBoletoOverdue, sortBoletosByPriority } from '../../utils/commerce.js';
 
@@ -29,11 +30,12 @@ export function ClientPaymentsDashboard({ requests, onConfirmPix, enableDemoPaym
         </div>
       </div>
 
-      <div className="finance-table">
-        {visibleRequests.length === 0 ? (
-          <div className="empty">Nenhum pagamento encontrado.</div>
-        ) : (
-          visibleRequests.map((request) => {
+      <PaginatedList
+        items={visibleRequests}
+        className="finance-table"
+        label="Paginação dos pagamentos"
+        emptyContent={<div className="empty">Nenhum pagamento encontrado.</div>}
+        renderItem={(request) => {
             const canConfirm = enableDemoPayments && request.payment_provider === 'DEMO' && ['PIX', 'BOLETO'].includes(request.payment_method) && request.payment_status !== 'PAGO';
             const reference = request.pix_code || request.boleto_code || request.card_last4 || '-';
             return (
@@ -75,9 +77,8 @@ export function ClientPaymentsDashboard({ requests, onConfirmPix, enableDemoPaym
                 )}
               </article>
             );
-          })
-        )}
-      </div>
+        }}
+      />
     </section>
   );
 }
@@ -133,11 +134,12 @@ export function BoletoDashboard({ requests = [], billings = [], admin = false, o
         ))}
       </div>
 
-      {visibleBoletos.length === 0 ? (
-        <div className="empty">Nenhum boleto encontrado para este filtro.</div>
-      ) : (
-        <div className="boleto-dashboard-list">
-          {visibleBoletos.map((boleto) => (
+      <PaginatedList
+        items={visibleBoletos}
+        className="boleto-dashboard-list"
+        label="Paginação de boletos"
+        emptyContent={<div className="empty">Nenhum boleto encontrado para este filtro.</div>}
+        renderItem={(boleto) => (
             <article className="boleto-dashboard-item" key={`${boleto.boletoType}-${boleto.id}`}>
               <div className="boleto-dashboard-item-head">
                 <div>
@@ -165,9 +167,8 @@ export function BoletoDashboard({ requests = [], billings = [], admin = false, o
                 )}
               </div>
             </article>
-          ))}
-        </div>
-      )}
+        )}
+      />
     </section>
   );
 }

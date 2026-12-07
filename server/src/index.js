@@ -4,6 +4,7 @@ import { pool } from './db.js';
 import { applyDatabaseMigrations, assertDatabaseMigrationsCurrent } from './services/migrations.js';
 import { startPaymentReconciliationScheduler, stopPaymentReconciliationScheduler } from './services/payment-reconciliation.js';
 import { validateProductionDatabaseSafety } from './services/production-safety.js';
+import { closeLiveUpdateStreams } from './services/live-updates.js';
 
 try {
   if (config.runMigrationsOnStartup) await applyDatabaseMigrations();
@@ -33,6 +34,7 @@ server.on('error', (error) => {
 async function shutdown(signal) {
   console.log(`${signal} recebido. Encerrando API com segurança.`);
   stopPaymentReconciliationScheduler();
+  closeLiveUpdateStreams();
   server.close(async () => {
     await pool.end();
     process.exit(0);

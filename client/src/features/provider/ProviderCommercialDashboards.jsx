@@ -1,8 +1,9 @@
-import { Banknote, BriefcaseBusiness, CheckCircle2, ClipboardList, ReceiptText, Save, ShieldCheck, Star, WalletCards } from 'lucide-react';
+import { Banknote, BriefcaseBusiness, CheckCircle2, ClipboardList, Clock3, ReceiptText, Save, ShieldCheck, Star, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
 import { formatCell } from '../../components/DataTable.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 import { formatPaymentMethod } from '../../utils/commerce.js';
 import { formatPlanLimit } from '../../utils/presentation.js';
 
@@ -180,11 +181,31 @@ export function ProviderPayoutDashboard({ payoutInfo, onChanged }) {
     holderName: payoutInfo.account?.holder_name || '',
     document: payoutInfo.account?.document || ''
   }));
-  const [withdrawForm, setWithdrawForm] = useState({ amount: '', method: 'PIX' });
+  const [withdrawForm, setWithdrawForm] = useState({ amount: '' });
   const [message, setMessage] = useState('');
+  const [historyFilter, setHistoryFilter] = useState('TODOS');
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [requestingWithdrawal, setRequestingWithdrawal] = useState(false);
+  const [accountDirty, setAccountDirty] = useState(false);
   const balance = payoutInfo.balance || { available_amount: 0, pending_fee_amount: 0 };
+  const availableAmount = Number(balance.available_amount || 0);
+  const pendingFeeAmount = Number(balance.pending_fee_amount || 0);
+  const savedAccount = payoutInfo.account;
+  const withdrawals = payoutInfo.withdrawals || [];
+  const amount = Number(String(withdrawForm.amount).replace(',', '.'));
+  const canRequestWithdrawal = Boolean(savedAccount) && !accountDirty && availableAmount > 0 && pendingFeeAmount <= 0;
+  const validWithdrawalAmount = Number.isFinite(amount) && amount > 0 && amount <= availableAmount;
+  const visibleWithdrawals = withdrawals.filter((withdrawal) => {
+    if (historyFilter === 'ABERTOS') return ['SOLICITADO', 'PROCESSANDO'].includes(withdrawal.status);
+    if (historyFilter === 'FINALIZADOS') return ['PAGO', 'RECUSADO'].includes(withdrawal.status);
+    return true;
+  });
+  const accountFormIsValid = accountForm.payoutMethod === 'PIX'
+    ? Boolean(accountForm.pixKey.trim())
+    : Boolean(accountForm.bankName.trim() && accountForm.agency.trim() && accountForm.accountNumber.trim());
 
   useEffect(() => {
+    if (accountDirty) return;
     setAccountForm({
       payoutMethod: payoutInfo.account?.payout_method || 'PIX',
       pixKey: payoutInfo.account?.pix_key || '',
@@ -195,42 +216,70 @@ export function ProviderPayoutDashboard({ payoutInfo, onChanged }) {
       holderName: payoutInfo.account?.holder_name || '',
       document: payoutInfo.account?.document || ''
     });
-  }, [payoutInfo.account]);
+  }, [payoutInfo.account, accountDirty]);
 
   function updateAccount(field, value) {
+    setAccountDirty(true);
     setAccountForm((current) => ({ ...current, [field]: value }));
   }
 
   async function saveAccount(event) {
     event.preventDefault();
     setMessage('');
+    if (!accountFormIsValid) {
+      setMessage(accountForm.payoutMethod === 'PIX'
+        ? 'Informe a chave PIX para salvar a conta.'
+        : 'Informe banco, agência e conta para salvar os dados bancários.');
+      return;
+    }
 
+    setSavingAccount(true);
     try {
       const result = await api('/payouts/account', {
         method: 'PATCH',
         body: JSON.stringify(accountForm)
       });
       setMessage(result.message);
+      setAccountDirty(false);
       await onChanged();
     } catch (error) {
       setMessage(error.message);
+    } finally {
+      setSavingAccount(false);
     }
   }
 
   async function withdraw(event) {
     event.preventDefault();
     setMessage('');
+    if (!savedAccount) {
+      setMessage('Cadastre e salve uma conta de recebimento antes de solicitar o saque.');
+      return;
+    }
+    if (pendingFeeAmount > 0) {
+      setMessage('Há taxas pendentes que precisam ser compensadas antes de solicitar um saque.');
+      return;
+    }
+    if (!validWithdrawalAmount) {
+      setMessage(amount > availableAmount
+        ? 'O valor informado é maior que o saldo disponível.'
+        : 'Informe um valor válido para solicitar o saque.');
+      return;
+    }
 
+    setRequestingWithdrawal(true);
     try {
       const result = await api('/payouts/withdraw', {
         method: 'POST',
-        body: JSON.stringify(withdrawForm)
+        body: JSON.stringify({ amount, method: savedAccount.payout_method })
       });
       setMessage(result.message);
-      setWithdrawForm({ amount: '', method: withdrawForm.method });
+      setWithdrawForm({ amount: '' });
       await onChanged();
     } catch (error) {
       setMessage(error.message);
+    } finally {
+      setRequestingWithdrawal(false);
     }
   }
 
@@ -241,16 +290,16 @@ export function ProviderPayoutDashboard({ payoutInfo, onChanged }) {
       <section className="finance-grid">
         <article className="finance-hero provider-finance-hero">
           <span className="eyebrow"><Banknote size={16} /> Saldo do prestador</span>
-          <h3>{currency.format(balance.available_amount || 0)}</h3>
+          <h3>{currency.format(availableAmount)}</h3>
           <p>Valor disponível para saque após pagamentos feitos pelo sistema e compensação de taxas pendentes.</p>
           <div className="finance-split">
             <div>
               <span>Taxa pendente</span>
-              <strong>{currency.format(balance.pending_fee_amount || 0)}</strong>
+              <strong>{currency.format(pendingFeeAmount)}</strong>
             </div>
             <div>
               <span>Saques solicitados</span>
-              <strong>{payoutInfo.withdrawals?.length || 0}</strong>
+              <strong>{withdrawals.length}</strong>
             </div>
           </div>
         </article>
@@ -258,37 +307,56 @@ export function ProviderPayoutDashboard({ payoutInfo, onChanged }) {
         <form className="panel" onSubmit={withdraw}>
           <div className="panel-title">
             <h3>Solicitar saque</h3>
-            <WalletCards size={18} />
+            <span className="payout-account-method">
+              <WalletCards size={16} />
+              {savedAccount?.payout_method === 'CONTA_BANCARIA' ? 'Conta bancária' : savedAccount ? 'PIX' : 'Sem conta'}
+            </span>
           </div>
-          <div className="form-grid">
-            <label>
-              Valor
-              <input type="number" min="1" step="0.01" value={withdrawForm.amount} onChange={(event) => setWithdrawForm((current) => ({ ...current, amount: event.target.value }))} />
-            </label>
-            <label>
-              Método
-              <select value={withdrawForm.method} onChange={(event) => setWithdrawForm((current) => ({ ...current, method: event.target.value }))}>
-                <option value="PIX">PIX</option>
-                <option value="CONTA_BANCARIA">Conta bancária</option>
-              </select>
-            </label>
+          <label>
+            Valor do saque
+            <input
+              type="number"
+              min="0.01"
+              max={availableAmount}
+              step="0.01"
+              inputMode="decimal"
+              value={withdrawForm.amount}
+              onChange={(event) => setWithdrawForm({ amount: event.target.value })}
+              placeholder="0,00"
+              aria-describedby="payout-available-balance"
+            />
+          </label>
+          <div className="payout-available-line" id="payout-available-balance">
+            <span>Disponível para saque</span>
+            <strong>{currency.format(availableAmount)}</strong>
+            <button type="button" className="ghost" disabled={!availableAmount} onClick={() => setWithdrawForm({ amount: availableAmount.toFixed(2) })}>
+              Usar saldo disponível
+            </button>
           </div>
-          <div className="form-note">
-            <strong>Regra do dinheiro</strong>
-            <span>Quando o cliente paga em dinheiro, a plataforma desconta a taxa do saldo disponível. Se não houver saldo, a taxa fica pendente para o próximo repasse.</span>
-          </div>
-          <button className="primary" type="submit">Solicitar retirada</button>
+          {pendingFeeAmount > 0 ? (
+            <div className="payout-notice payout-notice-warning">Regularize as taxas pendentes para liberar novos saques.</div>
+          ) : accountDirty ? (
+            <div className="payout-notice payout-notice-warning">Salve as alterações da conta de recebimento antes de solicitar o saque.</div>
+          ) : !savedAccount ? (
+            <div className="payout-notice">Cadastre primeiro uma conta de recebimento para continuar.</div>
+          ) : null}
+          <button className="primary" type="submit" disabled={!canRequestWithdrawal || !validWithdrawalAmount || requestingWithdrawal}>
+            {requestingWithdrawal ? 'Enviando solicitação...' : 'Solicitar saque'}
+          </button>
         </form>
       </section>
 
       <section className="split">
-        <form className="panel" onSubmit={saveAccount}>
+        <form className="panel payout-account-form" onSubmit={saveAccount}>
           <div className="panel-title">
-            <h3>Conta para recebimento</h3>
-            <Save size={18} />
+            <div>
+              <h3>Dados de recebimento</h3>
+              <p>O administrador usará estes dados para processar o repasse.</p>
+            </div>
+            {savedAccount ? <span className="payout-account-saved"><CheckCircle2 size={15} /> Cadastrada</span> : <span className="payout-account-missing"><Clock3 size={15} /> Pendente</span>}
           </div>
           <label>
-            Tipo de saque
+            Destino do saque
             <select value={accountForm.payoutMethod} onChange={(event) => updateAccount('payoutMethod', event.target.value)}>
               <option value="PIX">PIX</option>
               <option value="CONTA_BANCARIA">Conta bancária</option>
@@ -334,29 +402,43 @@ export function ProviderPayoutDashboard({ payoutInfo, onChanged }) {
               <input value={accountForm.document} onChange={(event) => updateAccount('document', event.target.value)} />
             </label>
           </div>
-          <button className="primary" type="submit">Salvar conta</button>
+          <button className="primary" type="submit" disabled={savingAccount || !accountFormIsValid}>
+            <Save size={16} /> {savingAccount ? 'Salvando dados...' : 'Salvar dados de recebimento'}
+          </button>
         </form>
 
-        <section className="panel">
+        <section className="panel payout-history-panel">
           <div className="panel-title">
             <h3>Histórico de saques</h3>
             <ReceiptText size={18} />
           </div>
-          <div className="stack">
-            {payoutInfo.withdrawals?.length ? (
-              payoutInfo.withdrawals.map((withdrawal) => (
-                <div className="list-item" key={withdrawal.id}>
-                  <div>
+          <div className="payout-history-filters" role="group" aria-label="Filtrar histórico de saques">
+            {[
+              ['TODOS', 'Todos'],
+              ['ABERTOS', 'Em andamento'],
+              ['FINALIZADOS', 'Finalizados']
+            ].map(([value, label]) => (
+              <button key={value} type="button" className={historyFilter === value ? 'active' : ''} aria-pressed={historyFilter === value} onClick={() => setHistoryFilter(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <PaginatedList
+            items={visibleWithdrawals}
+            className="stack"
+            label="Paginação do histórico de saques"
+            emptyContent={<div className="empty compact">{withdrawals.length ? 'Nenhum saque neste filtro.' : 'Nenhum saque solicitado até o momento.'}</div>}
+            renderItem={(withdrawal) => (
+                <div className="list-item payout-history-item" key={withdrawal.id}>
+                  <div className="payout-history-copy">
                     <strong>{currency.format(withdrawal.amount || 0)}</strong>
-                    <span>{formatPaymentMethod(withdrawal.method)} - {formatCell('created_at', withdrawal.created_at)}</span>
+                    <span>{formatPaymentMethod(withdrawal.method)}</span>
+                    <small>{formatCell('created_at', withdrawal.created_at)}</small>
                   </div>
                   <StatusBadge value={withdrawal.status} />
                 </div>
-              ))
-            ) : (
-              <div className="empty compact">Nenhum saque solicitado.</div>
             )}
-          </div>
+          />
         </section>
       </section>
     </>
@@ -396,11 +478,12 @@ export function ProviderReviewsDashboard({ reviews }) {
           </div>
         </div>
 
-        <div className="review-grid">
-          {reviews.length === 0 ? (
-            <div className="empty">Nenhuma avaliação recebida ainda.</div>
-          ) : (
-            reviews.map((review) => (
+        <PaginatedList
+          items={reviews}
+          className="review-grid"
+          label="Paginação das avaliações"
+          emptyContent={<div className="empty">Nenhuma avaliação recebida ainda.</div>}
+          renderItem={(review) => (
               <article className="review-card" key={review.id}>
                 <div className="review-head">
                   <span className="rating-pill"><Star size={15} /> {review.rating}/5</span>
@@ -410,9 +493,8 @@ export function ProviderReviewsDashboard({ reviews }) {
                 <p>{review.comment || 'Cliente não deixou comentário.'}</p>
                 <span>{review.client_name}</span>
               </article>
-            ))
           )}
-        </div>
+        />
       </section>
     </>
   );

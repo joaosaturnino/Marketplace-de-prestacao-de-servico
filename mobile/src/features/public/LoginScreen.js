@@ -1,34 +1,50 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Chip, Field, MobileMessage } from '../../components/ui';
 import { isMobileAuthSubmittable } from '../../auth-validation.mjs';
 
-export function LoginScreen({ authMode, setAuthMode, authRole, setAuthRole, auth, setAuth, twoFactorRequired, login, requestPasswordReset, loading, message, theme, setTheme, styles: s, demoAccessEnabled, demoAccounts }) {
+export function LoginScreen({ authMode, setAuthMode, authRole, setAuthRole, auth, setAuth, twoFactorRequired, login, requestPasswordReset, loading, message, styles: s, demoAccessEnabled, demoAccounts, onDeveloperLogoPress }) {
   const [showPassword, setShowPassword] = useState(false);
   const update = (field, value) => setAuth((current) => ({ ...current, [field]: value }));
   const demo = (email, password) => {
     setAuthMode('login');
     setAuth((current) => ({ ...current, email, password }));
   };
-  const canSubmit = isMobileAuthSubmittable({ mode: authMode, email: auth.email, password: auth.password, loading });
+  const canSubmit = isMobileAuthSubmittable({
+    mode: authMode,
+    email: auth.email,
+    password: auth.password,
+    loading,
+    acceptedLegalTerms: auth.acceptedLegalTerms
+  });
+  const openLegalDocument = (slug) => {
+    const webUrl = process.env.EXPO_PUBLIC_WEB_URL?.replace(/\/$/, '');
+    if (!webUrl) {
+      Alert.alert('Documento indisponível', 'Não foi possível abrir o documento agora. Tente novamente mais tarde.');
+      return;
+    }
+    Linking.openURL(`${webUrl}/#${slug}`).catch(() => {
+      Alert.alert('Não foi possível abrir', 'Tente acessar o documento novamente mais tarde.');
+    });
+  };
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.flex}>
       <ScrollView contentContainerStyle={s.authScroll} keyboardShouldPersistTaps="handled">
         <Card style={s.hero}>
-          <View style={s.rowBetween}>
-            <Badge tone="primary">Marketplace</Badge>
-            <Button variant="ghost" onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-              {theme === 'dark' ? '☀️ Claro' : '🌙 Escuro'}
-            </Button>
-          </View>
-          <View style={s.mobileBrand}>
-            <View style={s.brandMark}><Text style={s.brandMarkText}>PJ</Text><View style={s.brandAccent} /></View>
+          <Badge tone="primary">Marketplace</Badge>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Logo É pra já"
+            onPress={onDeveloperLogoPress}
+            style={({ pressed }) => [s.mobileBrand, pressed && s.pressed]}
+          >
+            <View style={s.brandMark}><Image source={require('../../../assets/brand-icon.png')} style={s.brandIcon} /></View>
             <View style={s.fill}>
-              <Text style={s.appName}>Pra Já</Text>
-              <Text style={s.brandTagline}>Serviços certos, sem espera</Text>
+              <Text style={s.appName}>É pra <Text style={{ color: '#f8a900' }}>já</Text></Text>
             </View>
-          </View>
+          </Pressable>
           <Text style={s.heroTitle}>Tudo para contratar e trabalhar melhor.</Text>
           <Text style={s.muted}>Acesse sua conta ou cadastre-se para começar.</Text>
         </Card>
@@ -45,6 +61,26 @@ export function LoginScreen({ authMode, setAuthMode, authRole, setAuthRole, auth
           {authMode === 'login' && twoFactorRequired ? <Field label="Código do autenticador" value={auth.twoFactorCode} onChangeText={(value) => update('twoFactorCode', value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" placeholder="000000" /> : null}
           {authMode === 'register' ? <Text style={s.small}>Use 8 caracteres com maiúscula, minúscula e número.</Text> : null}
           {authMode === 'register' ? <><Field label="Telefone" value={auth.phone} onChangeText={(value) => update('phone', value)} keyboardType="phone-pad" placeholder="(00) 00000-0000" /><View style={s.twoCols}><Field label="Cidade" value={auth.city} onChangeText={(value) => update('city', value)} placeholder="Sua cidade" /><Field label="UF" value={auth.state} onChangeText={(value) => update('state', value)} placeholder="SP" autoCapitalize="characters" /></View>{authRole === 'CLIENTE' ? <Field label="Endereço" value={auth.address} onChangeText={(value) => update('address', value)} placeholder="Rua, número e bairro" /> : null}{authRole === 'PRESTADOR' ? <Field label="Documento" value={auth.document} onChangeText={(value) => update('document', value)} keyboardType="number-pad" /> : null}{authRole === 'PRESTADOR' ? <Field label="Apresentação" value={auth.bio} onChangeText={(value) => update('bio', value)} multiline placeholder="Fale um pouco sobre seus serviços" /> : null}</> : null}
+          {authMode === 'register' ? <>
+            <Pressable
+              style={s.legalConsent}
+              onPress={() => update('acceptedLegalTerms', !auth.acceptedLegalTerms)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: Boolean(auth.acceptedLegalTerms) }}
+              accessibilityLabel="Aceito os Termos de Uso e a Política de Privacidade"
+            >
+              <View style={[s.legalCheckbox, auth.acceptedLegalTerms && s.legalCheckboxChecked]}>
+                {auth.acceptedLegalTerms ? <Text style={s.legalCheckmark}>✓</Text> : null}
+              </View>
+              <Text style={s.legalConsentText}>Li e aceito os Termos de Uso e a Política de Privacidade.</Text>
+            </Pressable>
+            <View style={s.legalLinks}>
+              <Text style={s.small}>Leia: </Text>
+              <Text accessibilityRole="link" style={s.linkText} onPress={() => openLegalDocument('termos-de-uso')}>Termos de Uso</Text>
+              <Text style={s.small}> · </Text>
+              <Text accessibilityRole="link" style={s.linkText} onPress={() => openLegalDocument('politica-de-privacidade')}>Política de Privacidade</Text>
+            </View>
+          </> : null}
           {authMode === 'login' ? <Button variant="ghost" disabled={loading} onPress={requestPasswordReset}>Esqueci minha senha</Button> : null}
           <Button variant="primary" disabled={!canSubmit} onPress={login} style={{ marginTop: 8 }}>{loading ? 'Aguarde...' : authMode === 'login' ? 'Entrar' : 'Criar conta'}</Button>
         </Card>

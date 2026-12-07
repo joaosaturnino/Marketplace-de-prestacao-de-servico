@@ -1,5 +1,6 @@
-import React, { createContext, useContext } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import React, { createContext, useContext, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { MontserratText as Text, MontserratTextInput as TextInput } from './typography';
 import { routeIcons } from '../navigation';
 
 const UiContext = createContext(null);
@@ -15,15 +16,16 @@ export function MobileUiProvider({ styles, colors, children }) {
 }
 
 export function Button({ children, onPress, variant = 'default', disabled, style }) {
-  const { styles: s } = useUi();
-  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [s.button, s[`button_${variant}`], disabled && s.disabled, pressed && !disabled && s.pressed, style]}><Text style={[s.buttonText, s[`buttonText_${variant}`], disabled && s.disabledText]}>{children}</Text></Pressable>;
+  const { styles: s, colors } = useUi();
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled) }} android_ripple={{ color: variant === 'primary' ? 'rgba(0, 0, 0, 0.12)' : colors.primarySoft }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.button, s[`button_${variant}`], disabled && s.disabled, pressed && !disabled && s.pressed, style]}><Text style={[s.buttonText, s[`buttonText_${variant}`], disabled && s.disabledText]}>{children}</Text></Pressable>;
 }
 
 export function Field({ label, value, onChangeText, placeholder, multiline, keyboardType, secureTextEntry, autoCapitalize, autoCorrect, action }) {
   const { styles: s, colors } = useUi();
+  const [focused, setFocused] = useState(false);
   return <View style={s.field}>
     <View style={s.labelRow}><Text style={s.label}>{label}</Text>{action || null}</View>
-    <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.muted} multiline={multiline} keyboardType={keyboardType} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} style={[s.input, multiline && s.textarea]} />
+    <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder={placeholder} placeholderTextColor={colors.muted} multiline={multiline} keyboardType={keyboardType} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} style={[s.input, focused && s.inputFocused, multiline && s.textarea]} />
   </View>;
 }
 
@@ -34,7 +36,7 @@ export function Card({ children, style }) {
 
 export function Badge({ children, tone = 'neutral' }) {
   const { styles: s } = useUi();
-  return <View style={[s.badge, s[`badge_${tone}`]]}><Text style={[s.badgeText, s[`badgeText_${tone}`]]}>{children}</Text></View>;
+  return <View accessibilityRole="text" style={[s.badge, s[`badge_${tone}`]]}><Text style={[s.badgeText, s[`badgeText_${tone}`]]}>{children}</Text></View>;
 }
 
 export function Info({ label, value }) {
@@ -64,7 +66,7 @@ export function Stat({ label, value, tone }) {
 
 export function Chip({ active, children, onPress }) {
   const { styles: s } = useUi();
-  return <Pressable onPress={onPress} style={[s.chip, active && s.chipActive]}><Text style={[s.chipText, active && s.chipTextActive]}>{children}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: Boolean(active) }} onPress={onPress} style={({ pressed }) => [s.chip, active && s.chipActive, pressed && s.pressed]}><Text style={[s.chipText, active && s.chipTextActive]}>{children}</Text></Pressable>;
 }
 
 export function RouteIcon({ route, active, large }) {
@@ -95,5 +97,5 @@ export function MobileMessage({ message }) {
   if (!message) return null;
   const normalized = message.toLowerCase();
   const isError = normalized.includes('erro') || normalized.includes('não') || normalized.includes('nao') || normalized.includes('invál') || normalized.includes('inval');
-  return <View style={[s.message, isError ? s.messageError : s.messageOk]}><Text style={[s.messageText, isError ? s.messageTextError : s.messageTextOk]}>{message}</Text></View>;
+  return <View accessibilityLiveRegion="polite" style={[s.message, isError ? s.messageError : s.messageOk]}><Text style={[s.messageText, isError ? s.messageTextError : s.messageTextOk]}>{message}</Text></View>;
 }

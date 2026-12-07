@@ -1,24 +1,21 @@
 import { ShieldCheck, Sparkles, Star } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 import { formatPaymentMethod } from '../../utils/commerce.js';
-import { formatDateOnly, formatRequestLimit, formatTimeOnly } from '../../utils/presentation.js';
+import { formatDateOnly, formatTimeOnly } from '../../utils/presentation.js';
 import { readJsonStorage } from '../../utils/storage.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function ClientOverviewDashboard({ requests, services, planInfo, favoriteServiceIds, onNavigate }) {
+export function ClientOverviewDashboard({ requests, services, favoriteServiceIds, onNavigate }) {
   const activeRequests = requests.filter((request) => ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(request.status));
   const pendingPayments = requests.filter((request) => (request.payment_status || 'PENDENTE') === 'PENDENTE');
-  const pendingBillings = (planInfo.billings || []).filter((billing) => billing.status === 'PENDENTE');
   const scheduledActiveRequests = [...activeRequests].filter((request) => request.scheduled_at);
   const overdueRequests = scheduledActiveRequests.filter((request) => new Date(request.scheduled_at).getTime() < Date.now());
   const nextRequest = scheduledActiveRequests
     .filter((request) => new Date(request.scheduled_at).getTime() >= Date.now())
     .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())[0];
-  const planLimit = planInfo.subscription?.max_requests_per_month;
-  const usedRequests = Number(planInfo.usage?.requests_count || 0);
-  const planUsage = planLimit ? Math.min(100, Math.round((usedRequests / Number(planLimit)) * 100)) : 0;
   const recommendedServices = [...services]
     .sort((a, b) => {
       const verified = Number(b.is_verified || 0) - Number(a.is_verified || 0);
@@ -41,22 +38,22 @@ export function ClientOverviewDashboard({ requests, services, planInfo, favorite
         </p>
         <div className="action-strip">
           <button className="primary" type="button" onClick={() => onNavigate('services')}>Buscar serviços</button>
-          <button type="button" onClick={() => onNavigate(activeRequests.length ? 'requests' : 'plans')}>{activeRequests.length ? 'Ver solicitações' : 'Ver planos'}</button>
+          <button type="button" onClick={() => onNavigate('requests')}>Ver solicitações</button>
         </div>
       </article>
 
       <section className="overview-stack">
         <article className="overview-card">
-          <span>Plano atual</span>
-          <strong>{planInfo.subscription?.name || 'Cliente Gratuito'}</strong>
-          <small>{planLimit ? `${usedRequests} de ${planLimit} solicitações usadas neste mês` : 'Solicitações ilimitadas neste plano'}</small>
-          {planLimit ? <div className="progress-track"><span style={{ width: `${planUsage}%` }} /></div> : null}
+          <span>Atendimentos em aberto</span>
+          <strong>{activeRequests.length}</strong>
+          <small>Solicitações que ainda precisam de acompanhamento.</small>
+          <button type="button" onClick={() => onNavigate('requests')}>Ver solicitações</button>
         </article>
         <article className="overview-card">
-          <span>Pendências</span>
-          <strong>{pendingPayments.length + pendingBillings.length}</strong>
-          <small>{pendingPayments.length} pagamentos de serviço e {pendingBillings.length} boletos de plano</small>
-          <button type="button" onClick={() => onNavigate('boletos')}>Abrir boletos</button>
+          <span>Pagamentos pendentes</span>
+          <strong>{pendingPayments.length}</strong>
+          <small>{pendingPayments.length ? 'Pagamentos de serviços aguardando confirmação.' : 'Nenhum pagamento pendente.'}</small>
+          <button type="button" onClick={() => onNavigate('payments')}>Ver pagamentos</button>
         </article>
       </section>
 
@@ -87,7 +84,7 @@ export function ClientOverviewDashboard({ requests, services, planInfo, favorite
   );
 }
 
-export function ClientRoutineDashboard({ requests, planInfo, onNavigate }) {
+export function ClientRoutineDashboard({ requests, onNavigate }) {
   const [checklist, setChecklist] = useState(() => readJsonStorage('clientOverviewChecklist', {
     profile: false,
     favorites: false,
@@ -95,7 +92,6 @@ export function ClientRoutineDashboard({ requests, planInfo, onNavigate }) {
     review: false
   }));
   const pendingPayments = requests.filter((request) => (request.payment_status || 'PENDENTE') === 'PENDENTE');
-  const pendingBillings = (planInfo.billings || []).filter((billing) => billing.status === 'PENDENTE');
   const waitingReview = requests.filter((request) => request.status === 'CONCLUIDO' && !request.review_rating);
   const activeRequests = requests.filter((request) => ['SOLICITADO', 'ACEITO', 'EM_ANDAMENTO'].includes(request.status));
   const completion = Object.values(checklist).length
@@ -104,7 +100,7 @@ export function ClientRoutineDashboard({ requests, planInfo, onNavigate }) {
   const checklistItems = [
     { id: 'profile', label: 'Perfil com endereço e telefone revisados', detail: 'Facilita o contato do prestador.', view: 'profile' },
     { id: 'favorites', label: 'Salvar prestadores favoritos', detail: 'Monte uma lista para contratar mais rápido.', view: 'services' },
-    { id: 'payments', label: 'Conferir pagamentos e boletos', detail: `${pendingPayments.length + pendingBillings.length} pendência(s) financeira(s).`, view: 'boletos' },
+    { id: 'payments', label: 'Conferir pagamentos e boletos', detail: `${pendingPayments.length} pendência(s) financeira(s).`, view: 'payments' },
     { id: 'review', label: 'Avaliar serviços concluídos', detail: `${waitingReview.length} avaliações disponíveis.`, view: 'requests' }
   ];
 
@@ -148,17 +144,17 @@ export function ClientRoutineDashboard({ requests, planInfo, onNavigate }) {
         <div className="section-heading compact-heading">
           <div>
             <h2>Pendências automáticas</h2>
-            <p>Resumo gerado com base nas suas solicitações e assinaturas.</p>
+            <p>Resumo gerado com base nas suas solicitações e pagamentos.</p>
           </div>
         </div>
         <div className="attention-list">
           <article>
-            <StatusBadge value={pendingPayments.length + pendingBillings.length ? 'PENDENTE' : 'PAGO'} />
+            <StatusBadge value={pendingPayments.length ? 'PENDENTE' : 'PAGO'} />
             <div>
               <strong>Financeiro</strong>
-              <span>{pendingPayments.length} pagamento(s) de serviço e {pendingBillings.length} boleto(s) de plano.</span>
+              <span>{pendingPayments.length} pagamento(s) de serviço aguardando confirmação.</span>
             </div>
-            <button type="button" onClick={() => onNavigate('boletos')}>Boletos</button>
+            <button type="button" onClick={() => onNavigate('payments')}>Pagamentos</button>
           </article>
           <article>
             <StatusBadge value={waitingReview.length ? 'PENDENTE' : 'ATIVO'} />
@@ -174,7 +170,7 @@ export function ClientRoutineDashboard({ requests, planInfo, onNavigate }) {
   );
 }
 
-export function ClientBudgetDashboard({ requests, planInfo, onNavigate }) {
+export function ClientBudgetDashboard({ requests, onNavigate }) {
   const [monthlyBudget, setMonthlyBudget] = useState(() => readJsonStorage('clientMonthlyBudget', '800'));
   const normalizedBudget = Number(monthlyBudget || 0);
   const currentMonth = new Date().toISOString().slice(0, 7);
@@ -227,10 +223,10 @@ export function ClientBudgetDashboard({ requests, planInfo, onNavigate }) {
             <button type="button" onClick={() => onNavigate('boletos')}>Abrir boletos</button>
           </article>
           <article className="overview-card">
-            <span>Plano e limite</span>
-            <strong>{planInfo.subscription?.name || 'Cliente Gratuito'}</strong>
-            <small>{formatRequestLimit(planInfo.subscription?.max_requests_per_month)}</small>
-            <button type="button" onClick={() => onNavigate('plans')}>Comparar planos</button>
+            <span>Solicitações do mês</span>
+            <strong>{monthRequests.length}</strong>
+            <small>Contratações registradas neste mês.</small>
+            <button type="button" onClick={() => onNavigate('requests')}>Ver solicitações</button>
           </article>
         </div>
       </section>
@@ -242,8 +238,12 @@ export function ClientBudgetDashboard({ requests, planInfo, onNavigate }) {
             <p>Ranking do mês atual por valor contratado.</p>
           </div>
         </div>
-        <div className="ranking-list">
-          {categoryRows.map((item) => (
+        <PaginatedList
+          items={categoryRows}
+          className="ranking-list"
+          label="Paginação dos gastos por serviço"
+          emptyContent={<div className="empty compact">Nenhum gasto registrado neste mês.</div>}
+          renderItem={(item) => (
             <article key={item.title}>
               <div>
                 <strong>{item.title}</strong>
@@ -251,9 +251,8 @@ export function ClientBudgetDashboard({ requests, planInfo, onNavigate }) {
               </div>
               <b>{currency.format(item.amount)}</b>
             </article>
-          ))}
-          {categoryRows.length === 0 && <div className="empty compact">Nenhum gasto registrado neste mês.</div>}
-        </div>
+          )}
+        />
       </section>
     </section>
   );
@@ -297,8 +296,12 @@ export function ClientAgendaDashboard({ requests, onNavigate }) {
             ))}
           </div>
         </div>
-        <div className="timeline-list">
-          {visible.map((request) => (
+        <PaginatedList
+          items={visible}
+          className="timeline-list"
+          label="Paginação da linha do tempo"
+          emptyContent={<div className="empty compact">Nenhum atendimento encontrado neste filtro.</div>}
+          renderItem={(request) => (
             <article key={request.id}>
               <div className="timeline-date">
                 <strong>{formatDateOnly(request.scheduled_at)}</strong>
@@ -310,9 +313,8 @@ export function ClientAgendaDashboard({ requests, onNavigate }) {
               </div>
               <StatusBadge value={request.status} />
             </article>
-          ))}
-          {visible.length === 0 && <div className="empty compact">Nenhum atendimento encontrado neste filtro.</div>}
-        </div>
+          )}
+        />
       </section>
       <section className="section active-section">
         <div className="section-heading compact-heading">

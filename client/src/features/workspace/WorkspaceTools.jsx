@@ -2,9 +2,20 @@ import { CalendarClock, MapPin, Save, Settings2, Star, Trash2 } from 'lucide-rea
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { DashboardPageHeader, MessageBanner } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 const weekDays = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const defaultSlots = weekDays.map((_, weekday) => ({ weekday, startTime: '08:00', endTime: '18:00', isActive: weekday > 0 && weekday < 6 }));
+
+function dateTimeLocalValue(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
+}
+
+function formatAvailabilityBlockDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('pt-BR');
+}
 
 function useRefreshState(load) {
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -76,8 +87,12 @@ export function ClientAddressesPanel() {
       <div className="workspace-tool-layout">
         <section className="section active-section">
           <div className="section-heading compact-heading"><div><h2>Endereços salvos</h2><p>{addresses.length} local(is) disponível(is) para contratação.</p></div></div>
-          <div className="address-list">
-            {addresses.length === 0 ? <div className="empty">Nenhum endereço salvo. Cadastre o primeiro local ao lado.</div> : addresses.map((item) => (
+          <PaginatedList
+            items={addresses}
+            className="address-list"
+            label="Paginação dos endereços salvos"
+            emptyContent={<div className="empty">Nenhum endereço salvo. Cadastre o primeiro local ao lado.</div>}
+            renderItem={(item) => (
               <article className="address-row" key={item.id}>
                 <span className="address-icon"><MapPin size={18} /></span>
                 <div><span>{item.label}</span><strong>{item.address}</strong><small>{item.city} - {item.state}{item.zip_code ? ` · CEP ${item.zip_code}` : ''}</small></div>
@@ -86,8 +101,8 @@ export function ClientAddressesPanel() {
                   <button className="icon-only danger" type="button" onClick={() => runAction(`/workspace/addresses/${item.id}`, 'DELETE')} title="Remover endereço" aria-label={`Remover endereço ${item.label}`}><Trash2 size={16} /></button>
                 </div>
               </article>
-            ))}
-          </div>
+            )}
+          />
         </section>
 
         <form className="section workspace-tool-form" onSubmit={submit}>
@@ -109,14 +124,21 @@ export function ClientAddressesPanel() {
 
 export function ProviderAvailabilityPanel() {
   const [slots, setSlots] = useState(defaultSlots);
+  const [blocks, setBlocks] = useState([]);
+  const [blockForm, setBlockForm] = useState({ startsAt: '', endsAt: '', reason: '' });
   const [saving, setSaving] = useState(false);
+  const [savingBlock, setSavingBlock] = useState(false);
   async function load() {
-    const rows = await api('/workspace/availability');
+    const [rows, blockRows] = await Promise.all([
+      api('/workspace/availability'),
+      api('/workspace/availability/blocks')
+    ]);
     const byDay = new Map(rows.map((row) => [Number(row.weekday), row]));
     setSlots(defaultSlots.map((slot) => {
       const saved = byDay.get(slot.weekday);
       return saved ? { weekday: slot.weekday, startTime: String(saved.start_time).slice(0, 5), endTime: String(saved.end_time).slice(0, 5), isActive: Boolean(saved.is_active) } : slot;
     }));
+    setBlocks(blockRows);
   }
   const refreshState = useRefreshState(load);
   const activeDays = useMemo(() => slots.filter((slot) => slot.isActive).length, [slots]);
@@ -144,6 +166,41 @@ export function ProviderAvailabilityPanel() {
     }
   }
 
+  async function saveBlock(event) {
+    event.preventDefault();
+    setSavingBlock(true);
+    refreshState.setMessage('');
+    try {
+      const result = await api('/workspace/availability/blocks', {
+        method: 'POST',
+        body: JSON.stringify(blockForm)
+      });
+      setBlockForm({ startsAt: '', endsAt: '', reason: '' });
+      refreshState.setMessage(result.message);
+      await load();
+      refreshState.setLastUpdated(new Date());
+    } catch (error) {
+      refreshState.setMessage(error.message);
+    } finally {
+      setSavingBlock(false);
+    }
+  }
+
+  async function removeBlock(id) {
+    refreshState.setMessage('');
+    try {
+      const result = await api(`/workspace/availability/blocks/${id}`, { method: 'DELETE' });
+      refreshState.setMessage(result.message);
+      await load();
+      refreshState.setLastUpdated(new Date());
+    } catch (error) {
+      refreshState.setMessage(error.message);
+    }
+  }
+
+  const minimumBlockDateTime = dateTimeLocalValue(new Date());
+  const minimumBlockEnd = blockForm.startsAt || minimumBlockDateTime;
+
   return (
     <>
       <DashboardPageHeader icon={CalendarClock} eyebrow="Operação do prestador" title="Disponibilidade semanal" description="Defina os dias e horários em que você pode receber novos atendimentos." {...refreshState} onRefresh={refreshState.refresh} />
@@ -165,6 +222,64 @@ export function ProviderAvailabilityPanel() {
           <div className="form-actions"><button className="primary" type="submit" disabled={saving}><Save size={17} /> {saving ? 'Salvando...' : 'Salvar disponibilidade'}</button></div>
         </form>
       </section>
+      <section className="section active-section availability-panel">
+        <div className="section-heading">
+          <div><h2>Bloqueios pontuais</h2><p>Marque folgas e compromissos sem alterar sua disponibilidade semanal.</p></div>
+          <span className="availability-summary"><CalendarClock size={16} /> {blocks.length} período(s)</span>
+        </div>
+        <div className="availability-blocks-grid">
+          <form className="availability-block-form" onSubmit={saveBlock}>
+            <label>
+              Início
+              <input
+                type="datetime-local"
+                required
+                min={minimumBlockDateTime}
+                value={blockForm.startsAt}
+                onChange={(event) => setBlockForm((current) => ({ ...current, startsAt: event.target.value }))}
+              />
+            </label>
+            <label>
+              Fim
+              <input
+                type="datetime-local"
+                required
+                min={minimumBlockEnd}
+                value={blockForm.endsAt}
+                onChange={(event) => setBlockForm((current) => ({ ...current, endsAt: event.target.value }))}
+              />
+            </label>
+            <label>
+              Motivo (opcional)
+              <input
+                maxLength="160"
+                value={blockForm.reason}
+                onChange={(event) => setBlockForm((current) => ({ ...current, reason: event.target.value }))}
+              />
+            </label>
+            <button className="primary" type="submit" disabled={savingBlock}>
+              <Save size={17} /> {savingBlock ? 'Salvando...' : 'Bloquear período'}
+            </button>
+          </form>
+          <PaginatedList
+            items={blocks}
+            className="availability-block-list"
+            label="Paginação dos bloqueios de disponibilidade"
+            emptyContent={<div className="empty">Nenhum bloqueio pontual cadastrado.</div>}
+            renderItem={(block) => (
+              <article className="availability-block-row" key={block.id}>
+                <div>
+                  <strong>{formatAvailabilityBlockDate(block.starts_at)} — {formatAvailabilityBlockDate(block.ends_at)}</strong>
+                  <span>{block.reason || 'Indisponibilidade pessoal'}</span>
+                </div>
+                <button className="icon-only danger" type="button" onClick={() => removeBlock(block.id)} aria-label="Remover bloqueio" title="Remover bloqueio">
+                  <Trash2 size={16} />
+                </button>
+              </article>
+            )}
+          />
+        </div>
+      </section>
     </>
   );
 }
@@ -174,7 +289,9 @@ export function AdminPlatformSettingsPanel() {
   const [saving, setSaving] = useState(false);
   async function load() {
     const data = await api('/workspace/settings');
-    setSettings((current) => ({ ...current, ...data }));
+    const operationalSettings = { ...data };
+    delete operationalSettings.service_fee_rate;
+    setSettings((current) => ({ ...current, ...operationalSettings }));
   }
   const refreshState = useRefreshState(load);
 

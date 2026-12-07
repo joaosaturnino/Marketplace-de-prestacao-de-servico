@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Field, Info, Title } from '../../components/ui';
 import { roles } from '../../navigation';
 
@@ -62,20 +63,17 @@ export function AdminUsersScreen({ data, styles: s, providerFeeDrafts, setProvid
             <Badge>{roles[item.role] || item.role}</Badge>
           </View>
           <Info label="Cidade" value={`${valueOr(item.city)} / ${valueOr(item.state)}`} />
-          <Info label="Plano" value={valueOr(item.plan_name)} />
           <Info label="Status" value={labelStatus(item.status)} />
           {item.role === 'PRESTADOR' ? (
             <View style={s.formBlock}>
               <View style={s.callout}>
                 <Text style={s.calloutTitle}>Taxa administrativa padrão</Text>
                 <Text style={s.small}>Tipos de serviço: {valueOr(item.service_types, 'Ainda não cadastrados')}</Text>
-                <Text style={s.small}>Taxa do plano: {item.commission_rate === null || item.commission_rate === undefined ? '12,00% (padrão)' : `${Number(item.commission_rate).toFixed(2)}%`}</Text>
                 <Text style={s.small}>Taxa aplicada: {Number(item.effective_service_fee_rate || 0).toFixed(2)}%</Text>
               </View>
               <Field label="Taxa personalizada (%)" value={providerFeeDrafts[item.id] ?? (item.service_fee_rate === null || item.service_fee_rate === undefined ? '' : String(item.service_fee_rate))} onChangeText={(value) => setProviderFeeDrafts((current) => ({ ...current, [item.id]: value }))} placeholder="Ex.: 15,00" keyboardType="decimal-pad" />
               <View style={s.actions}>
                 <Button variant="primary" onPress={() => saveFee(item)}>Salvar taxa</Button>
-                <Button variant="soft" disabled={item.service_fee_rate === null || item.service_fee_rate === undefined} onPress={() => saveFee(item, true)}>Usar taxa do plano</Button>
               </View>
               <Text style={s.sectionTitle}>Taxas por tipo de serviço</Text>
               {(item.services || []).length ? (item.services || []).map((service) => {

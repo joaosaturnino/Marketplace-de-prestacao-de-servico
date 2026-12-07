@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.jsx';
 import { ConnectivityStatus } from './components/ConnectivityStatus.jsx';
+import { DeveloperEasterEgg } from './components/DeveloperEasterEgg.jsx';
+import '@fontsource/montserrat/latin.css';
+import '@fontsource/montserrat/latin-ext.css';
 import './styles.css';
 import './design-system.css';
 
@@ -17,6 +20,7 @@ createRoot(document.getElementById('root')).render(
     <AppErrorBoundary>
       <ConnectivityStatus />
       <App />
+      <DeveloperEasterEgg />
     </AppErrorBoundary>
   </React.StrictMode>
 );

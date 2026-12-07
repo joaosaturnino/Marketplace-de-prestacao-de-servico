@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { RouteIcon } from './ui';
+import { MontserratText as Text } from './typography';
 
 export function BottomNavigation({ items, activeView, onNavigate, styles: s }) {
   return (

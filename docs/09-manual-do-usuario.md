@@ -1,6 +1,6 @@
-# Manual de uso do Pra Já
+# Manual de uso do É pra já
 
-Este manual explica como usar o Pra Já para encontrar e contratar serviços, oferecer atendimentos ou administrar a plataforma. Ele cobre a versão web e o aplicativo mobile. As telas disponíveis dependem do perfil da conta: Cliente, Prestador ou Administrador.
+Este manual explica como usar o É pra já para encontrar e contratar serviços, oferecer atendimentos ou administrar a plataforma. Ele cobre a versão web e o aplicativo mobile. As telas disponíveis dependem do perfil da conta: Cliente, Prestador ou Administrador.
 
 ## Central de atendimentos
 
@@ -16,12 +16,12 @@ Clientes encontram profissionais em **Profissionais**, podem comparar serviços,
 
 ## 1. Antes de começar
 
-1. Abra o endereço da versão web fornecido pela equipe responsável ou o aplicativo Pra Já no celular.
+1. Abra o endereço da versão web fornecido pela equipe responsável ou o aplicativo É pra já no celular.
 2. Na tela inicial, escolha **Entrar** e informe email e senha. Para criar uma conta, escolha **Cadastrar** e selecione **Cliente** ou **Prestador**. O perfil de Administrador é disponibilizado pela equipe responsável.
 3. No cadastro, preencha os dados solicitados. A senha deve ter pelo menos oito caracteres, com letra maiúscula, minúscula e número.
 4. Após entrar, confira seu nome e tipo de usuário no cabeçalho ou no menu. Use **Sair** ao terminar, principalmente em um aparelho compartilhado.
 
-Na web e no aplicativo, escolha **Esqueci minha senha** e informe o email da conta. Se ela estiver cadastrada, as instruções serão enviadas ao email. O link abre a versão web para definir uma nova senha. A equipe responsável precisa configurar o envio de email (SMTP ou Resend). Tokens diretos aparecem apenas em ambiente de desenvolvimento com demonstrações habilitadas.
+Na web e no aplicativo, escolha **Esqueci minha senha** e informe o email da conta. Se ela estiver cadastrada, as instruções serão enviadas ao email. O link abre a versão web para definir uma nova senha. Sempre use o link mais recente: um novo pedido invalida o anterior. A equipe responsável precisa configurar o envio de email (SMTP ou Resend). Tokens diretos aparecem apenas em ambiente de desenvolvimento com demonstrações habilitadas.
 
 ## 2. Como navegar
 
@@ -29,7 +29,7 @@ Na web e no aplicativo, escolha **Esqueci minha senha** e informe o email da con
 
 **Mobile:** a barra inferior reúne as áreas mais usadas. Toque em **Menu** para ver as demais telas agrupadas por assunto. O menu mostra seu nome, email e perfil. Há controles de tema e saída no cabeçalho.
 
-Em ambos, **Visão geral** ou **Resumo** apresenta indicadores e atalhos; **Alertas** mostra pendências; **Notificações** reúne avisos da conta; **Suporte** permite abrir e acompanhar chamados; **Meu perfil** permite corrigir dados cadastrais, exportar os dados da conta e, para clientes e prestadores, solicitar a exclusão; **Segurança** reúne senha, acessos e sessões.
+Em ambos, **Visão geral** ou **Resumo** apresenta indicadores e atalhos; na web, a visão geral também oferece um guia inicial com ações recomendadas para cada perfil, que pode ser dispensado. **Alertas** mostra pendências; **Notificações** reúne avisos da conta; **Suporte** permite abrir e acompanhar chamados; **Meu perfil** permite corrigir dados cadastrais, exportar os dados da conta e, para clientes e prestadores, solicitar a exclusão; **Segurança** reúne senha, acessos e sessões.
 
 ## 3. Cliente
 
@@ -40,16 +40,16 @@ Abra **Contratações > Meus endereços** para cadastrar os locais onde os servi
 ### Buscar e solicitar um serviço
 
 1. Abra **Buscar serviços** na web ou **Buscar** no app.
-2. Pesquise pelo nome e use os filtros de categoria, preço ou prestador verificado. A lista de favoritos ajuda a voltar aos serviços de interesse.
+2. Pesquise pelo nome e use os filtros de categoria, preço ou prestador verificado. Na web, também é possível filtrar por data e horário disponíveis. A lista de favoritos ajuda a voltar aos serviços de interesse.
 3. Abra o serviço desejado e escolha **Solicitar**.
 4. Informe data e horário, endereço e observações. Escolha PIX, boleto, cartão ou dinheiro, conforme as opções apresentadas.
-5. Confira o resumo e confirme. A solicitação aparece em **Minhas solicitações** ou **Solicitações**.
+5. Confira o valor do serviço, o desconto aplicado e o total a pagar e confirme. A taxa da plataforma é descontada do repasse do prestador e não é acrescentada ao valor do cliente. A solicitação aparece em **Minhas solicitações** ou **Solicitações**.
 
 O sistema registra a forma de pagamento escolhida. Quando Mercado Pago ou Stripe estiver habilitado, o cliente será encaminhado ao checkout seguro e o sistema confirmará o pagamento automaticamente. No modo demonstração, PIX e boletos usam confirmação manual de teste; confirme somente quando souber que o pagamento foi realizado. Para dinheiro, o pagamento ocorre diretamente com o prestador. Nunca informe dados reais de cartão no modo demonstração.
 
 ### Acompanhar o atendimento
 
-Em **Solicitações**, acompanhe a situação do pedido, o prestador, o valor e o agendamento. Na web, é possível conversar com o prestador, cancelar ou excluir pedidos quando a ação estiver disponível e avaliar um atendimento concluído. No mobile, é possível acompanhar e cancelar um pedido em aberto. A **Agenda** organiza os atendimentos por data.
+Em **Solicitações**, acompanhe as etapas do pedido e a próxima ação recomendada, além do prestador, valor e agendamento. Na web, é possível conversar com o prestador, cancelar ou excluir pedidos quando a ação estiver disponível e avaliar um atendimento concluído. No mobile, é possível acompanhar e cancelar um pedido em aberto. A **Agenda** organiza os atendimentos por data.
 
 ### Pagamentos, boletos e planos
 
@@ -63,7 +63,7 @@ Em **Solicitações**, acompanhe a situação do pedido, o prestador, o valor e 
 
 ### Disponibilidade semanal
 
-Abra **Operação > Disponibilidade** para ativar os dias de atendimento e informar os horários de início e fim. Dias desativados permanecem indisponíveis para organização da agenda. Depois dos ajustes, selecione **Salvar disponibilidade**.
+Abra **Operação > Disponibilidade** para ativar os dias de atendimento e informar os horários de início e fim. Dias desativados permanecem indisponíveis para organização da agenda. Também é possível bloquear períodos pontuais, por exemplo, durante férias ou compromissos; um bloqueio não pode coincidir com um atendimento já agendado. Depois dos ajustes, selecione **Salvar disponibilidade**.
 
 ### Preparar a conta
 
@@ -85,15 +85,15 @@ Em **Solicitações**, veja cliente, data, endereço, valor, taxa e repasse. Use
 
 ### Configurações da plataforma
 
-Abra **Administração > Configurações** para controlar novos cadastros, email de suporte, prazo esperado de resposta e avisos de manutenção. Ao desativar novos cadastros, a API impede a criação de contas de Cliente e Prestador até que a opção seja reativada. Toda alteração é registrada na auditoria de segurança.
+Abra **Administração > Configurações** para controlar novos cadastros, email de suporte, prazo esperado de resposta e avisos de manutenção. Para administrar percentuais, use **Administração > Taxas de serviços**, que reúne a taxa padrão da plataforma e as taxas por categoria, prestador e serviço. Toda alteração é registrada na auditoria de segurança.
 
 ### Acompanhar a operação
 
-**Visão geral** ou **Resumo** mostra os indicadores da plataforma. **Alertas** aponta pendências. **Operação** reúne solicitações e estados de atendimento. **Auditoria** sinaliza situações que exigem revisão, como atendimento atrasado, pagamento pendente, boleto vencido, perfil incompleto ou saque em fila. Esses indicadores são calculados pelos dados registrados no sistema.
+**Visão geral** ou **Resumo** mostra os indicadores da plataforma. Na web, filtre a visão geral e os relatórios por data de criação para comparar períodos; as taxas de resposta do prestador, cancelamento e conclusão usam as solicitações do período selecionado. **Alertas** aponta pendências. **Operação** reúne solicitações e estados de atendimento. **Auditoria** sinaliza situações que exigem revisão, como atendimento atrasado, pagamento pendente, boleto vencido, perfil incompleto ou saque em fila. Esses indicadores são calculados pelos dados registrados no sistema.
 
 ### Administrar cadastros
 
-Na web e no mobile, **Usuários** permite consultar contas e definir regras de taxa para prestadores. A **Taxa personalizada** é o padrão daquele profissional. Em **Taxas por tipo de serviço**, o administrador pode definir uma exceção entre 0% e 100% para cada serviço cadastrado, como Babá ou Eletricista. Use **Usar padrão** para remover a exceção do serviço ou **Usar taxa do plano** para remover a personalização geral do prestador. A prioridade nas próximas contratações é: taxa específica do serviço, taxa geral do prestador, comissão do plano e padrão de 12%. **Categorias** permite criar e editar áreas de serviço. **Verificações** permite analisar documentos, aprovar ou recusar e registrar uma observação.
+Na web, **Usuários** permite consultar contas e **Taxas de serviços** centraliza as regras percentuais: a taxa específica do serviço, a taxa da categoria, a taxa do prestador e a taxa padrão da plataforma. Ao definir uma taxa específica, ela também pode ser aplicada a serviços similares da mesma categoria; remover a exceção afeta somente o serviço selecionado. **Categorias** permite criar e editar áreas de serviço. **Verificações** permite analisar documentos, aprovar ou recusar e registrar uma observação.
 
 Quando uma falha interna apresentar **Referência**, informe esse código ao suporte. Ele identifica a requisição correspondente nos registros técnicos sem revelar dados sensíveis.
 
@@ -142,7 +142,7 @@ Em **Meu perfil**, atualize nome, email e os dados próprios do seu perfil. Em *
 
 ## 8. Quando algo não funcionar
 
-- **Não consigo entrar:** confira email e senha. Após várias tentativas inválidas, a conta pode ficar temporariamente bloqueada. Use a recuperação de senha na web ou contate o suporte.
+- **Não consigo entrar:** confira email e senha. Use a recuperação de senha na web ou contate o suporte caso a conta tenha sido bloqueada manualmente pela administração.
 - **Uma tela não aparece:** confirme o perfil da conta. Algumas funções são exclusivas de Cliente, Prestador ou Administrador. No mobile, veja também **Menu**.
 - **O app não carrega dados:** verifique a internet e tente abrir a tela novamente. Em uma instalação local, o celular precisa acessar a API configurada pela equipe responsável.
 - **Um pagamento ou boleto continua pendente:** confira a situação da cobrança antes de usar uma confirmação manual. Se houver divergência, abra um chamado em **Suporte**.

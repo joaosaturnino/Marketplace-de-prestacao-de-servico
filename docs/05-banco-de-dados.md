@@ -54,9 +54,10 @@ npm run db:migrate:check
 | `client_addresses` | Endereços de atendimento salvos pelo cliente. |
 | `provider_profiles` | Dados específicos de prestadores, incluindo a taxa personalizada de serviço. |
 | `provider_availability` | Disponibilidade semanal dos prestadores. |
+| `provider_availability_blocks` | Bloqueios pontuais que impedem novos atendimentos em intervalos específicos. |
 | `provider_payout_accounts` | Dados bancários ou PIX para saque. |
 | `provider_balances` | Saldo disponível e pendente do prestador. |
-| `service_categories` | Categorias de serviços. |
+| `service_categories` | Categorias de serviços, incluindo a taxa percentual administrativa opcional. |
 | `services` | Serviços cadastrados pelos prestadores, incluindo taxa administrativa específica opcional. |
 | `service_requests` | Solicitações feitas por clientes. |
 | `service_request_messages` | Mensagens dentro de uma solicitação. |
@@ -95,8 +96,10 @@ npm run db:verify-coupons
 
 - Pagamentos por PIX, cartão e boleto podem gerar cobrança da plataforma.
 - Pagamento em dinheiro é tratado como acerto direto entre cliente e prestador.
+- `platform_settings.service_fee_rate` guarda a taxa padrão da plataforma, configurável pelo administrador entre 0% e 100%; o padrão inicial é 12%.
 - `provider_profiles.service_fee_rate` guarda a taxa padrão individual definida pelo administrador para o prestador.
-- `services.service_fee_rate` guarda uma exceção opcional para um serviço específico. A ordem de prioridade é: taxa do serviço, taxa do prestador, comissão do plano e taxa padrão de 12%.
+- `service_categories.service_fee_rate` guarda a taxa percentual descontada dos serviços da categoria, administrada na tela **Taxas de serviços**.
+- `services.service_fee_rate` guarda uma exceção opcional para um serviço específico. A ordem de prioridade é: taxa do serviço, taxa da categoria, taxa do prestador e taxa padrão da plataforma.
 - O percentual aplicado é congelado em `service_requests.service_fee_rate`, o valor calculado em `service_requests.platform_fee` e o líquido em `service_requests.provider_amount`, preservando o histórico após futuras mudanças da regra.
 - Valores pendentes só devem virar saldo disponível depois da confirmação de pagamento.
 - Saques reduzem o saldo disponível do prestador quando aprovados.

@@ -6,17 +6,17 @@ function normalizeRate(value) {
   return Number.isFinite(rate) && rate >= 0 && rate <= 100 ? rate : null;
 }
 
-export function resolveServiceFeeRate(serviceRate, providerRate, planRate, fallbackRate = DEFAULT_SERVICE_FEE_RATE) {
-  return normalizeRate(serviceRate) ?? normalizeRate(providerRate) ?? normalizeRate(planRate) ?? fallbackRate;
+export function resolveServiceFeeRate(serviceRate, providerRate, fallbackRate = DEFAULT_SERVICE_FEE_RATE, categoryRate = null) {
+  return normalizeRate(serviceRate) ?? normalizeRate(categoryRate) ?? normalizeRate(providerRate) ?? normalizeRate(fallbackRate) ?? DEFAULT_SERVICE_FEE_RATE;
 }
 
-export function calculateServiceAmounts(total, serviceRate, providerRate, planRate) {
+export function calculateServiceAmounts(total, serviceRate, providerRate, fallbackRate = DEFAULT_SERVICE_FEE_RATE, categoryRate = null) {
   const totalAmount = Number(total);
   if (!Number.isFinite(totalAmount) || totalAmount < 0) {
     throw new TypeError('O valor total do serviço deve ser um número positivo.');
   }
 
-  const serviceFeeRate = resolveServiceFeeRate(serviceRate, providerRate, planRate);
+  const serviceFeeRate = resolveServiceFeeRate(serviceRate, providerRate, fallbackRate, categoryRate);
   const platformFee = Number((totalAmount * (serviceFeeRate / 100)).toFixed(2));
   const providerAmount = Number((totalAmount - platformFee).toFixed(2));
 

@@ -2,6 +2,7 @@ import { BadgeCheck, BriefcaseBusiness, ExternalLink, Heart, Images, MapPin, Sea
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { DashboardPageHeader, MessageBanner, StatusBadge } from '../../components/DashboardPrimitives.jsx';
+import { PaginatedList } from '../../components/PaginatedList.jsx';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const weekDays = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -60,9 +61,12 @@ export function ProviderDirectory({ onNavigate }) {
         <button className={filters.favoritesOnly ? 'active' : ''} type="button" onClick={() => setFilters((current) => ({ ...current, favoritesOnly: !current.favoritesOnly }))}><Heart size={16} /> Favoritos ({favorites.length})</button>
       </section>
 
-      <section className="provider-directory-grid">
-        {!loading && visible.length === 0 && <div className="empty">Nenhum profissional encontrado com esses filtros.</div>}
-        {visible.map((provider) => {
+      <PaginatedList
+        items={visible}
+        className="provider-directory-grid"
+        label="Paginação dos profissionais"
+        emptyContent={!loading && <div className="empty">Nenhum profissional encontrado com esses filtros.</div>}
+        renderItem={(provider) => {
           const favorite = favorites.includes(Number(provider.id));
           return (
             <article className="provider-directory-card" key={provider.id}>
@@ -74,8 +78,8 @@ export function ProviderDirectory({ onNavigate }) {
               <div className="provider-card-footer"><span>A partir de <strong>{provider.starting_price ? money.format(provider.starting_price) : 'consultar'}</strong></span><button className="primary" type="button" onClick={() => openProfile(provider.id)}>Ver perfil</button></div>
             </article>
           );
-        })}
-      </section>
+        }}
+      />
 
       {selected && <ProviderProfile detail={selected} favorite={favorites.includes(Number(selected.provider.id))} onFavorite={() => toggleFavorite(selected.provider.id)} onClose={() => setSelected(null)} onNavigate={onNavigate} />}
     </>
@@ -90,8 +94,29 @@ function ProviderProfile({ detail, favorite, onFavorite, onClose, onNavigate }) 
         <header className="provider-profile-head"><div className="provider-avatar large">{provider.name?.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</div><div><span className="eyebrow">{provider.is_verified ? 'Profissional verificado' : 'Perfil profissional'}</span><h2 id="provider-profile-title">{provider.name}</h2><p><MapPin size={15} /> {provider.city || 'Local não informado'}{provider.state ? ` - ${provider.state}` : ''}</p></div><button className="icon-only" type="button" onClick={onClose} aria-label="Fechar perfil">×</button></header>
         <div className="provider-profile-body">
           <div className="provider-profile-intro"><p>{provider.bio || 'Este profissional ainda não adicionou uma apresentação.'}</p><div><span><Star size={16} /> <strong>{Number(provider.rating || 0).toFixed(1)}</strong> avaliação</span><span><BriefcaseBusiness size={16} /> <strong>{services.length}</strong> serviços</span><button type="button" onClick={onFavorite}><Heart size={16} fill={favorite ? 'currentColor' : 'none'} /> {favorite ? 'Favorito' : 'Salvar'}</button></div></div>
-          <section><div className="section-heading compact-heading"><div><h3>Serviços disponíveis</h3><p>Valores e duração informados pelo profissional.</p></div></div><div className="public-services-list">{services.map((service) => <article key={service.id}><div><span>{service.category_name}</span><strong>{service.title}</strong><small>{service.description}</small></div><div><strong>{money.format(service.price)}</strong><small>{service.duration_minutes} min</small></div></article>)}</div></section>
-          {portfolio.length > 0 && <section><div className="section-heading compact-heading"><div><h3>Portfólio</h3><p>Trabalhos apresentados pelo prestador.</p></div></div><div className="portfolio-showcase">{portfolio.map((item) => <article key={item.id}>{item.image_url ? <img src={item.image_url} alt={`Trabalho ${item.title}`} loading="lazy" /> : <span className="portfolio-placeholder"><Images size={24} /></span>}<div><strong>{item.title}</strong><p>{item.description}</p>{item.project_url && <a href={item.project_url} target="_blank" rel="noreferrer">Ver referência <ExternalLink size={14} /></a>}</div></article>)}</div></section>}
+          <section><div className="section-heading compact-heading"><div><h3>Serviços disponíveis</h3><p>Valores e duração informados pelo profissional.</p></div></div><PaginatedList className="public-services-list" items={services} label="Paginação dos serviços do profissional" renderItem={(service) => <article key={service.id}><div><span>{service.category_name}</span><strong>{service.title}</strong><small>{service.description}</small></div><div><strong>{money.format(service.price)}</strong><small>{service.duration_minutes} min</small></div></article>} emptyContent={<div className="empty compact">Nenhum serviço disponível.</div>} /></section>
+          {portfolio.length > 0 && (
+            <section>
+              <div className="section-heading compact-heading">
+                <div><h3>Portfólio</h3><p>Trabalhos apresentados pelo prestador.</p></div>
+              </div>
+              <PaginatedList
+                className="portfolio-showcase"
+                items={portfolio}
+                label="Paginação do portfólio"
+                renderItem={(item) => (
+                  <article key={item.id}>
+                    {item.image_url ? <img src={item.image_url} alt={`Trabalho ${item.title}`} loading="lazy" /> : <span className="portfolio-placeholder"><Images size={24} /></span>}
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.description}</p>
+                      {item.project_url && <a href={item.project_url} target="_blank" rel="noreferrer">Ver referência <ExternalLink size={14} /></a>}
+                    </div>
+                  </article>
+                )}
+              />
+            </section>
+          )}
           <section className="provider-detail-columns"><div><h3>Disponibilidade</h3>{availability.length ? availability.map((slot) => <span key={slot.weekday}>{weekDays[slot.weekday]} · {String(slot.start_time).slice(0, 5)} às {String(slot.end_time).slice(0, 5)}</span>) : <span>Consulte horários no agendamento.</span>}</div><div><h3>Avaliações recentes</h3>{reviews.length ? reviews.slice(0, 4).map((review) => <span key={review.id}><strong>{review.rating}/5 · {review.client_name}</strong>{review.comment || 'Sem comentário'}</span>) : <span>Ainda não há avaliações.</span>}</div></section>
         </div>
         <footer className="provider-profile-footer"><button type="button" onClick={onClose}>Voltar</button><button className="primary" type="button" onClick={() => { onClose(); onNavigate('services'); }}>Ver serviços no catálogo</button></footer>
@@ -110,5 +135,5 @@ export function ProviderPortfolioPanel() {
   useEffect(() => { load(); }, []);
   async function save(event) { event.preventDefault(); try { const result = await api('/providers/portfolio', { method: 'POST', body: JSON.stringify(form) }); setMessage(result.message); setForm({ title: '', description: '', imageUrl: '', projectUrl: '' }); await load(); } catch (error) { setMessage(error.message); } }
   async function remove(id) { try { const result = await api(`/providers/portfolio/${id}`, { method: 'DELETE' }); setMessage(result.message); await load(); } catch (error) { setMessage(error.message); } }
-  return <><DashboardPageHeader icon={Images} eyebrow="Presença profissional" title="Meu portfólio" description="Apresente trabalhos reais para aumentar a confiança antes da contratação." lastUpdated={lastUpdated} refreshing={loading} onRefresh={load} /><MessageBanner message={message} /><div className="workspace-tool-layout"><section className="section active-section"><div className="section-heading compact-heading"><div><h2>Trabalhos publicados</h2><p>{rows.length} item(ns) visível(is) no perfil público.</p></div></div><div className="portfolio-manager-list">{rows.length === 0 ? <div className="empty">Use o formulário para adicionar seu primeiro trabalho.</div> : rows.map((item) => <article key={item.id}>{item.image_url ? <img src={item.image_url} alt={item.title} /> : <span className="portfolio-placeholder"><Images size={22} /></span>}<div><strong>{item.title}</strong><p>{item.description}</p>{item.project_url && <a href={item.project_url} target="_blank" rel="noreferrer">Abrir referência <ExternalLink size={14} /></a>}</div><button className="icon-only danger" type="button" onClick={() => remove(item.id)} title="Remover trabalho"><Trash2 size={16} /></button></article>)}</div></section><form className="section workspace-tool-form" onSubmit={save}><div className="section-heading compact-heading"><div><h2>Novo trabalho</h2><p>Use links HTTPS de imagens hospedadas pela sua equipe.</p></div></div><label>Título<input required maxLength="120" value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} /></label><label>Descrição<textarea required maxLength="700" rows="5" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} /></label><label>URL da imagem<input type="url" placeholder="https://..." value={form.imageUrl} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))} /></label><label>URL de referência<input type="url" placeholder="https://..." value={form.projectUrl} onChange={(event) => setForm((current) => ({ ...current, projectUrl: event.target.value }))} /></label><button className="primary" type="submit">Publicar no portfólio</button></form></div></>;
+  return <><DashboardPageHeader icon={Images} eyebrow="Presença profissional" title="Meu portfólio" description="Apresente trabalhos reais para aumentar a confiança antes da contratação." lastUpdated={lastUpdated} refreshing={loading} onRefresh={load} /><MessageBanner message={message} /><div className="workspace-tool-layout"><section className="section active-section"><div className="section-heading compact-heading"><div><h2>Trabalhos publicados</h2><p>{rows.length} item(ns) visível(is) no perfil público.</p></div></div>  <PaginatedList className="portfolio-manager-list" items={rows} label="Paginação dos trabalhos publicados" emptyContent={<div className="empty">Use o formulário para adicionar seu primeiro trabalho.</div>} renderItem={(item) => <article key={item.id}>{item.image_url ? <img src={item.image_url} alt={item.title} /> : <span className="portfolio-placeholder"><Images size={22} /></span>}<div><strong>{item.title}</strong><p>{item.description}</p>{item.project_url && <a href={item.project_url} target="_blank" rel="noreferrer">Abrir referência <ExternalLink size={14} /></a>}</div><button className="icon-only danger" type="button" onClick={() => remove(item.id)} title="Remover trabalho"><Trash2 size={16} /></button></article>} /></section><form className="section workspace-tool-form" onSubmit={save}><div className="section-heading compact-heading"><div><h2>Novo trabalho</h2><p>Use links HTTPS de imagens hospedadas pela sua equipe.</p></div></div><label>Título<input required maxLength="120" value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} /></label><label>Descrição<textarea required maxLength="700" rows="5" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} /></label><label>URL da imagem<input type="url" placeholder="https://..." value={form.imageUrl} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))} /></label><label>URL de referência<input type="url" placeholder="https://..." value={form.projectUrl} onChange={(event) => setForm((current) => ({ ...current, projectUrl: event.target.value }))} /></label><button className="primary" type="submit">Publicar no portfólio</button></form></div></>;
 }

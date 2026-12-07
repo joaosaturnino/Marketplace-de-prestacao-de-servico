@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { MontserratText as Text } from '../../components/typography';
 import { Badge, Button, Card, Info, Metric, Title } from '../../components/ui';
 import { buildMobileAlerts } from '../../alert-rules.mjs';
 
